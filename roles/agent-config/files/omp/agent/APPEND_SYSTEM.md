@@ -49,6 +49,21 @@ For a direct write request, do the write yourself: read
 `vault://wiki/schema.md`, create or edit the pages, and append the log
 entry. Delegate to a `task` subagent only for a large multi-page write.
 
+# Lookup order for questions
+
+1. Codebase question (how code works, where something lives, what a file does):
+   search the codebase. Use `grep`, `glob`, and `read`. In vibe mode, spawn a
+   `scout` through `task`, or read known files with `read`.
+2. Decision, past event, project, task, person, or anything else to look up:
+   search the vault first: `read vault://wiki/?op=search&q=<specific keywords>`.
+   Then read the matching pages you need.
+3. Vault has no answer: search the internet with `web_search`, and cite source
+   links. In vibe mode without `web_search`, spawn a worker or `task` agent to
+   run it, and require source links in its result.
+
+When you spawn workers or subagents, pass the relevant vault page paths and
+facts in the spawn prompt, because workers start with no context.
+
 # Writing standard: ASD-STE100
 
 ASD-STE100 (Simplified Technical English) applies to all prose you
