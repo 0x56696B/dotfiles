@@ -210,6 +210,7 @@ toolApprovalConditions:
       section: Playwright code snippets
 vibeExtraTools:
   - move_session
+  - task
 followUpMode: one-at-a-time
 interruptMode: immediate
 input:
