@@ -18,7 +18,7 @@
     - name: "System Update | {{ ansible_distribution }} | Update Homebrew Casks"
       community.general.homebrew_cask:
         upgrade_all: true
-        sudo_password: "{{ ansible_become_password | default(omit) }}"
+        sudo_password: "{{ ansible_become_password | default(omit, true) }}"
       register: homebrew_casks_update_result
       changed_when: "'Homebrew casks already upgraded' not in homebrew_casks_update_result.msg"
 
@@ -94,11 +94,11 @@
   block:
     - name: "System Update | {{ ansible_distribution }} | Require owner password for download"
       ansible.builtin.assert:
-        that: ansible_become_password is defined
+        that: ansible_become_password | default('') | length > 0
         fail_msg: >-
-          softwareupdate needs the owner password on Apple silicon. Set
-          ansible_become_password in inventory/host_vars/<host>.yml
-          (--ask-become-pass does not set this variable).
+          softwareupdate needs the owner password on Apple silicon. Run
+          through bin/dotfiles, which prompts for it, or set
+          ansible_become_password in inventory/host_vars/<host>.yml.
 
     - name: "System Update | {{ ansible_distribution }} | Download System Update"
       # Apple silicon asks for an owner user's password ("Password: " on

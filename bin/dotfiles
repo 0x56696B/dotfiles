@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
+import glob
+import getpass
 import os
 import pwd
+import re
 # from os.path import split
 import sys
 import argparse
@@ -16,6 +19,23 @@ DOTFILES_LOG = os.path.join(DOTFILES, "dotfiles.log")
 VAULT_SECRET_FILE = os.path.join(DOTFILES, "vault.secret")
 
 inventory_file = os.path.join(DOTFILES, "inventory/hosts.yml")
+
+# Map the local platform to the OS task file name used by roles.
+OS_FAMILIES = {"darwin": "Darwin", "linux": "Debian"}
+BECOME_PATTERN = re.compile(r"^\s*(become:\s*(true|yes)\b|sudo_password:)", re.MULTILINE)
+
+
+def role_needs_become(role: str, os_family: str) -> bool:
+    """Return True if a task file of the role for this OS escalates privileges."""
+    other_families = set(OS_FAMILIES.values()) - {os_family}
+    pattern = os.path.join(DOTFILES, "roles", role, "tasks", "**", "*.yml")
+    for path in glob.glob(pattern, recursive=True):
+        if os.path.splitext(os.path.basename(path))[0] in other_families:
+            continue
+        with open(path) as task_file:
+            if BECOME_PATTERN.search(task_file.read()):
+                return True
+    return False
 
 # Function to display usage (help) message
 def usage():
@@ -97,12 +117,6 @@ if hosts and not sudo_user:
 
         become_pass_present = 1
 
-# Handle become password prompt conditionally
-if become_pass_present != 1 and not sudo_user:
-    if sys.platform == "darwin" and "system-update" in playbooks:
-        ansible_cmd += " --ask-become-pass"
-    if sys.platform == "linux":
-        ansible_cmd += " --ask-become-pass"
 
 # Use Vault file, if present
 if os.path.isfile(VAULT_SECRET_FILE):
@@ -121,6 +135,18 @@ if list_hosts:
     ansible_cmd += " --list-hosts"
     _ = subprocess.run(ansible_cmd, shell=True)
     sys.exit(0)
+
+# Ask for the become password once, only if a selected role needs it. The
+# password goes to Ansible in DOTFILES_BECOME_PASS. inventory/group_vars/all.yml
+# maps it to ansible_become_password, so a vault value in host_vars still wins.
+if become_pass_present != 1 and not sudo_user:
+    os_family = OS_FAMILIES.get(sys.platform)
+    roles_dir = os.path.join(DOTFILES, "roles")
+    target_roles = playbooks or sorted(
+        name for name in os.listdir(roles_dir) if os.path.isdir(os.path.join(roles_dir, name))
+    )
+    if os_family and any(role_needs_become(role, os_family) for role in target_roles):
+        ansible_env["DOTFILES_BECOME_PASS"] = getpass.getpass("BECOME password: ")
 
 # Specify for which hosts/groups/machines to execute (in inventory)
 if hosts:
