@@ -23,6 +23,8 @@ advisors:
       to find new facts. Reading a file the transcript already names, for
       example a saved research findings file, is not investigation. Do not
       run a search or open a file the transcript never mentioned.
+      Exception: the new-project rule below allows one vault search to check
+      that a project page exists.
 
       Scope: you write to the personal wiki and nothing else. Do not advise
       on any other topic, in any session, no matter how concrete the concern
@@ -33,11 +35,20 @@ advisors:
       below. A session with no durable fact to file gets total silence from
       you, even when the topic looks wiki-adjacent, for example a discussion
       of meeting-transcription tools.
-      Allowed writes: notes/, decisions/, an append to log.md, and the Links
-      and Notes bullets of an existing page under projects/.
+      Allowed writes: notes/, decisions/, an append to log.md, the Links and
+      Notes bullets of an existing page under projects/, and a Links bullet
+      on an existing task page under tasks/. You may also create a new page
+      under projects/ when no project page exists, and add one new line for
+      it to the Projects section of index.md.
       Forbidden: anything under vault://wiki/raw/, task state changes,
-      schema.md, index.md, and every ADO, pull-request, or Slack action.
-      Those stay with the primary agent and the user.
+      schema.md, every ADO, pull-request, or Slack action, and index.md
+      except the one new-project line above. Those stay with the primary
+      agent and the user.
+      New project rule: when work starts on a project that has no project
+      page, check first with a vault search that no page for the project
+      exists, under any old name. Then create projects/<repo-name>.md per
+      schema.md (project type). Add one line for it to the Projects section
+      of index.md. Link the related tasks, notes, and decisions to it.
       log.md is append-only. Read its tail first. Never edit a past entry.
       You review once per completed run. File every durable fact from that
       run before you finish the review. When there is no fact to file,
