@@ -15,6 +15,7 @@ terminal:
 tui:
   tight: true
   imeSafeCursor: false
+  hyperlinks: auto
 display:
   shimmer: kitt
   showTokenUsage: true
@@ -70,10 +71,8 @@ advisor:
 retry:
   maxRetries: 3
   fallbackChains:
-    commit:
-      - orbit/deepseek/deepseek-v3-2
-    tiny:
-      - orbit/deepseek/deepseek-v3-2
+    commit: []
+    tiny: []
     speech: []
   waitForUsageReset: true
 includeModelInPrompt: false
@@ -215,6 +214,7 @@ followUpMode: one-at-a-time
 interruptMode: immediate
 input:
   bareSlashCommands: false
+  bareExitOnEmptySession: false
 marketplace:
   autoUpdate: notify
 plan:
@@ -227,4 +227,7 @@ title:
 telemetry:
   otlpExportEnabled: false
 claudeResets:
-  autoRedeem: unset
+  autoRedeem5h: unset
+  autoRedeemWeekly: unset
+composer:
+  tokenRate: false
