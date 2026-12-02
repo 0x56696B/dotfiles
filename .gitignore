@@ -39,6 +39,8 @@ roles/agent-config/files/omp/agent/*
 !roles/agent-config/files/omp/agent/themes/*
 !roles/agent-config/files/omp/agent/rules
 !roles/agent-config/files/omp/agent/rules/*
+!roles/agent-config/files/omp/agent/agents
+!roles/agent-config/files/omp/agent/agents/*
 !roles/agent-config/files/omp/agent/RULES.md
 !roles/agent-config/files/omp/agent/skills
 !roles/agent-config/files/omp/agent/skills/**
