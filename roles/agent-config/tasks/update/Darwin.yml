@@ -4,5 +4,7 @@
   block:
     - name: "Agent Config | {{ ansible_distribution }} | Upgrade omp"
       community.general.homebrew:
-        name: can1357/tap/omp
+        name:
+          - can1357/tap/omp
+          - obsidian
         state: latest
