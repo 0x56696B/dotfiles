@@ -181,6 +181,11 @@ alt-shift-j = ['join-with down', 'mode main']
 alt-shift-k = ['join-with up', 'mode main']
 alt-shift-l = ['join-with right', 'mode main']
 
+# System Settings stays floating (AeroSpace floats it by default too).
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.systempreferences'
+run = 'layout floating'
+
 # See: https://nikitabobko.github.io/AeroSpace/guide#callbacks
 # First Microsoft Teams window opens on workspace 3; every next one opens on
 # workspace 4. AeroSpace has no ordinal window matcher, so the rule counts
@@ -197,3 +202,10 @@ run = 'move-node-to-workspace 4'
 # [[on-window-detected]]
 # if.app-name-regex-substring = '.*bitwarden.*'
 # run = 'layout floating'
+
+# Brave windows tile. AeroSpace floats some of them (for example popups),
+# and floating windows sit on top of tiled ones. Other dialogs keep the
+# default AeroSpace behavior and float.
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.brave.Browser'
+run = 'layout tiling'

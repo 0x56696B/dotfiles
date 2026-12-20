@@ -5,6 +5,7 @@
     - name: "Window-Manager | {{ ansible_distribution }} | Aerospace | Add tap to Homebrew"
       community.general.homebrew_tap:
         name: nikitabobko/tap
+        trust: true
 
     - name: "Window-Manager | {{ ansible_distribution }} | Aerospace | Install"
       community.general.homebrew_cask:
