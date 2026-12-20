@@ -1,5 +1,5 @@
 ---
-- name: "Docker | {{ ansible_distribution }} | Dependencies"
+- name: "Docker | {{ ansible_facts['distribution'] }} | Dependencies"
   community.general.homebrew:
     name:
       - docker
@@ -9,62 +9,62 @@
       - colima # Docker runtime
     state: latest
 
-- name: "Docker | {{ ansible_distribution }} | Configure colima"
+- name: "Docker | {{ ansible_facts['distribution'] }} | Configure colima"
   tags:
     - colima_config
   block:
-    - name: "Docker | {{ ansible_distribution }} | Ensure Colima config directory exists"
+    - name: "Docker | {{ ansible_facts['distribution'] }} | Ensure Colima config directory exists"
       ansible.builtin.file:
-        path: "{{ ansible_user_dir }}/.colima"
+        path: "{{ ansible_facts['user_dir'] }}/.colima"
         state: directory
         mode: "0755"
 
-    - name: "Docker | {{ ansible_distribution }} | Local Colima Config"
+    - name: "Docker | {{ ansible_facts['distribution'] }} | Local Colima Config"
       when: ansible_connection == "local"
       block:
-        - name: "Docker | {{ ansible_distribution }} | Create a symlink for the Colima config file"
+        - name: "Docker | {{ ansible_facts['distribution'] }} | Create a symlink for the Colima config file"
           ansible.builtin.file:
             src: "{{ role_path }}/files/default"
-            dest: "{{ ansible_user_dir }}/.colima/default"
+            dest: "{{ ansible_facts['user_dir'] }}/.colima/default"
             state: link
             force: true
 
-        - name: "Docker | {{ ansible_distribution }} | Create a symlink for the plist"
+        - name: "Docker | {{ ansible_facts['distribution'] }} | Create a symlink for the plist"
           ansible.builtin.file:
             src: "{{ playbook_dir }}/roles/docker/files/com.user.colima.plist"
-            dest: "{{ ansible_env.HOME }}/Library/LaunchAgents/com.user.colima.plist"
+            dest: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents/com.user.colima.plist"
             state: link
             force: true
             mode: "0640"
 
-    - name: "Docker | {{ ansible_distribution }} | Remote Colima Config"
+    - name: "Docker | {{ ansible_facts['distribution'] }} | Remote Colima Config"
       when: ansible_connection != "local"
       block:
-        - name: "Docker | {{ ansible_distribution }} | Copy Colima config to remote"
+        - name: "Docker | {{ ansible_facts['distribution'] }} | Copy Colima config to remote"
           ansible.builtin.copy:
             src: "{{ role_path }}/files/default"
-            dest: "{{ ansible_user_dir }}/.colima/default"
+            dest: "{{ ansible_facts['user_dir'] }}/.colima/default"
             force: true
             mode: "0644"
 
-        - name: "Docker | {{ ansible_distribution }} | Copy symbolic link for plist"
+        - name: "Docker | {{ ansible_facts['distribution'] }} | Copy symbolic link for plist"
           ansible.builtin.copy:
             src: "{{ playbook_dir }}/roles/docker/files/com.user.colima.plist"
-            dest: "{{ ansible_env.HOME }}/Library/LaunchAgents/com.user.colima.plist"
+            dest: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents/com.user.colima.plist"
             force: true
             mode: "0640"
 
-- name: "Docker | {{ ansible_distribution }} | Start Colima"
+- name: "Docker | {{ ansible_facts['distribution'] }} | Start Colima"
   ansible.builtin.command: colima start
   register: docker_colima_start_result
   changed_when: docker_colima_start_result.rc != 0
 
-- name: "Docker | {{ ansible_distribution }} | Reload the plist (load if not loaded)"
+- name: "Docker | {{ ansible_facts['distribution'] }} | Reload the plist (load if not loaded)"
   community.general.launchd:
     name: com.user.colima
     state: reloaded
 
-- name: "Docker | {{ ansible_distribution }} | Start Colima Service"
+- name: "Docker | {{ ansible_facts['distribution'] }} | Start Colima Service"
   community.general.launchd:
     name: com.user.colima
     state: started
