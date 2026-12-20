@@ -1,11 +1,15 @@
 ---
+- name: "Docker | {{ ansible_facts['distribution'] }} | Set CLI plugin dirs and context"
+  ansible.builtin.set_fact:
+    docker_current_context: colima
+    docker_cli_plugin_dirs:
+      - "{{ ansible_facts['env']['HOMEBREW_PREFIX'] }}/lib/docker/cli-plugins"
+
 - name: "Docker | {{ ansible_facts['distribution'] }} | Dependencies"
   community.general.homebrew:
     name:
       - docker
       - docker-compose
-      - podman
-      - podman-compose
       - colima # Docker runtime
     state: latest
 
@@ -24,6 +28,12 @@
         path: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents"
         state: directory
         mode: "0755"
+
+    - name: "Docker | {{ ansible_facts['distribution'] }} | Ensure ~/.docker exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.docker"
+        state: directory
+        mode: "0700"
 
     - name: "Docker | {{ ansible_facts['distribution'] }} | Local Colima Config"
       when: ansible_connection == "local"
@@ -59,6 +69,14 @@
             dest: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents/com.user.colima.plist"
             force: true
             mode: "0640"
+
+    # This has to be afterwards, because it contains `colima` reference
+    - name: "Docker | {{ ansible_facts['distribution'] }} | Render docker config.json"
+      ansible.builtin.template:
+        src: config.json.j2
+        dest: "{{ ansible_facts['env']['HOME'] }}/.docker/config.json"
+        mode: "0600"
+      when: docker_distribution_config.stat.exists
 
 - name: "Docker | {{ ansible_facts['distribution'] }} | Start Colima"
   ansible.builtin.command: colima start
