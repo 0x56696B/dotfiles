@@ -25,9 +25,12 @@ OS_FAMILIES = {"darwin": "Darwin", "linux": "Debian"}
 BECOME_PATTERN = re.compile(r"^\s*(become:\s*(true|yes)\b|sudo_password:)", re.MULTILINE)
 
 
-def role_needs_become(role: str, os_family: str) -> bool:
-    """Return True if a task file of the role for this OS escalates privileges."""
-    other_families = set(OS_FAMILIES.values()) - {os_family}
+def role_needs_become(role: str, os_family: str | None) -> bool:
+    """Return True if a task file of the role escalates privileges.
+
+    os_family None scans the task files of every OS (remote targets can run any OS).
+    """
+    other_families = set(OS_FAMILIES.values()) - {os_family} if os_family else set()
     pattern = os.path.join(DOTFILES, "roles", role, "tasks", "**", "*.yml")
     for path in glob.glob(pattern, recursive=True):
         if os.path.splitext(os.path.basename(path))[0] in other_families:
@@ -140,12 +143,20 @@ if list_hosts:
 # password goes to Ansible in DOTFILES_BECOME_PASS. inventory/group_vars/all.yml
 # maps it to ansible_become_password, so a vault value in host_vars still wins.
 if become_pass_present != 1 and not sudo_user:
-    os_family = OS_FAMILIES.get(sys.platform)
+    # Only all-local targets run the local OS. Any other target may run any OS.
+    targets = hosts.split(",") if hosts else []
+    all_local = bool(targets) and "all" not in targets and all(
+        get_value_from_encrypted_file(
+            os.path.join(DOTFILES, f"inventory/host_vars/{host}.yml"), "ansible_connection", VAULT_SECRET_FILE, vault_file_present
+        ).strip("'\"") == "local"
+        for host in targets
+    )
+    os_family = OS_FAMILIES.get(sys.platform) if all_local else None
     roles_dir = os.path.join(DOTFILES, "roles")
     target_roles = playbooks or sorted(
         name for name in os.listdir(roles_dir) if os.path.isdir(os.path.join(roles_dir, name))
     )
-    if os_family and any(role_needs_become(role, os_family) for role in target_roles):
+    if (os_family or not all_local) and any(role_needs_become(role, os_family) for role in target_roles):
         ansible_env["DOTFILES_BECOME_PASS"] = getpass.getpass("BECOME password: ")
 
 # Specify for which hosts/groups/machines to execute (in inventory)
