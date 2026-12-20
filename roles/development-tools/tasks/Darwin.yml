@@ -1,9 +1,6 @@
 ---
 - name: "Development Tools | {{ ansible_distribution }} | Install Terminal Tools"
   community.general.homebrew:
-    update_homebrew: true
-    tags:
-      - homebrew
     name:
       - fzf # Fuzzy search
       - eza # ls alternative
@@ -14,18 +11,20 @@
       - sd # Alternative to sed
       - bat # Alternative to cat
       - diff-so-fancy # Fancier diff-ing
-      - dark-notify # For Light/Dark mode switching in Mac OS
+      # - dark-notify # For Light/Dark mode switching in Mac OS
       - wget # Alternative to curl
       - sshpass # Provide password more easily for ssh
-      - mas # App Store tool
+      # - mas # App Store tool
     state: latest
-
-- name: "Development Tools | {{ ansible_distribution }} | Install Dev Apps"
   tags:
     - homebrew
-  community.general.homebrew_cask:
-    name:
-      - bruno # API Development, alternative to Postman
-      - dbeaver-community # Database connections
-      - bitwarden # Password manager
-    state: latest
+
+# - name: "Development Tools | {{ ansible_distribution }} | Install Dev Apps"
+#   community.general.homebrew_cask:
+#     name:
+#       - bruno # API Development, alternative to Postman
+#       - dbeaver-community # Database connections
+#       - bitwarden # Password manager
+#     state: latest
+#   tags:
+#     - homebrew
