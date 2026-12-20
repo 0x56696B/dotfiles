@@ -7,4 +7,5 @@
       - fzf
       - reattach-to-user-namespace
       - fd
+      - tpack
     state: latest
