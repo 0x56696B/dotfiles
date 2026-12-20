@@ -40,9 +40,9 @@
     <true/>
 
     <key>StandardOutPath</key>
-    <string>{{ ansible_user_dir }}/Library/Logs/ollama.log</string>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/ollama.log</string>
 
     <key>StandardErrorPath</key>
-    <string>{{ ansible_user_dir }}/Library/Logs/ollama.error.log</string>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/ollama.error.log</string>
 </dict>
 </plist>

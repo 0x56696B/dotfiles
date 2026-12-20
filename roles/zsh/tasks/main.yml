@@ -31,7 +31,7 @@
     - name: "ZSH | Create symlinks to role files"
       ansible.builtin.file:
         src: "{{ item.path }}"
-        dest: "{{ ansible_user_dir }}/.{{ item.path | basename }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ item.path | basename }}"
         state: link
         force: true
       loop: "{{ zsh_files.files }}"
@@ -46,7 +46,7 @@
     - name: "ZSH | Copy role files directory to remote"
       ansible.builtin.copy:
         src: "{{ item.path }}"
-        dest: "{{ ansible_user_dir }}/.{{ item.path | basename }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ item.path | basename }}"
         force: true
       loop: "{{ zsh_files.files }}"
       loop_control:

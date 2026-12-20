@@ -28,7 +28,7 @@
     - name: "Window_Manager | {{ ansible_distribution }} | Create symlink for config files"
       ansible.builtin.file:
         src: "{{ role_path }}/files/{{ window_manager_folder }}/"
-        dest: "{{ ansible_user_dir }}/.config/{{ window_manager_folder }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.config/{{ window_manager_folder }}"
         state: link
         force: true
 
@@ -39,7 +39,7 @@
   block:
     - name: "Window_Manager | {{ ansible_distribution }} | Ensure the target directory is present"
       ansible.builtin.file:
-        path: "{{ ansible_user_dir }}/.config/{{ window_manager_folder }}/"
+        path: "{{ ansible_facts['user_dir'] }}/.config/{{ window_manager_folder }}/"
         state: directory
         force: true
         mode: '0640'
@@ -47,6 +47,6 @@
     - name: "Window_Manager | {{ ansible_distribution }} | Copy all files to remote"
       ansible.builtin.copy:
         src: "{{ role_path }}/files/{{ window_manager_folder }}/"
-        dest: "{{ ansible_user_dir }}/.config/{{ window_manager_folder }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.config/{{ window_manager_folder }}"
         force: true
         mode: '0640'

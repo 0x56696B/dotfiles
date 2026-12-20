@@ -7,13 +7,13 @@
 
 - name: "Ollama | {{ ansible_distribution }} | Ensure Logs directory exists"
   ansible.builtin.file:
-    path: "{{ ansible_user_dir }}/Library/Logs"
+    path: "{{ ansible_facts['user_dir'] }}/Library/Logs"
     state: directory
 
 - name: "Ollama | {{ ansible_distribution }} | Write LaunchAgent plist"
   ansible.builtin.template:
     src: com.user.ollama.plist.j2
-    dest: "{{ ansible_user_dir }}/Library/LaunchAgents/com.user.ollama.plist"
+    dest: "{{ ansible_facts['user_dir'] }}/Library/LaunchAgents/com.user.ollama.plist"
     mode: '0644'
 
 - name: "Ollama | {{ ansible_distribution }} | Bootout any brew-services LaunchAgent"
@@ -27,7 +27,7 @@
   changed_when: false
 
 - name: "Ollama | {{ ansible_distribution }} | Bootstrap LaunchAgent"
-  ansible.builtin.command: "launchctl bootstrap gui/{{ ansible_user_uid }} {{ ansible_user_dir }}/Library/LaunchAgents/com.user.ollama.plist"
+  ansible.builtin.command: "launchctl bootstrap gui/{{ ansible_user_uid }} {{ ansible_facts['user_dir'] }}/Library/LaunchAgents/com.user.ollama.plist"
   register: ollama_bootstrap
   until: ollama_bootstrap.rc == 0
   retries: 2

@@ -2,7 +2,7 @@
 - name: "Fonts | {{ ansible_distribution }} | Setting Temp Variables"
   ansible.builtin.set_fact:
     script_cache_dir: "/tmp"
-    user_fonts_dir: "{{ ansible_env.HOME }}/.local/share/fonts"
+    user_fonts_dir: "{{ ansible_facts['env']['HOME'] }}/.local/share/fonts"
     fonts:
       - name: font_awesome
         url: https://github.com/FortAwesome/Font-Awesome/archive/refs/tags/6.5.1.zip

@@ -30,7 +30,7 @@
     - name: "Git | {{ ansible_distribution }} | Create symlinks to role files"
       ansible.builtin.file:
         src: "{{ item.path }}"
-        dest: "{{ ansible_user_dir }}/.{{ item.path | basename }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ item.path | basename }}"
         state: link
         force: true
       loop: "{{ git_config.files }}"
@@ -45,7 +45,7 @@
     - name: "Git | {{ ansible_distribution }} | Copy role files directory to remote"
       ansible.builtin.copy:
         src: "{{ item.path }}"
-        dest: "{{ ansible_user_dir }}/.{{ item.path | basename }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ item.path | basename }}"
         force: true
       loop: "{{ git_config.files }}"
       loop_control:

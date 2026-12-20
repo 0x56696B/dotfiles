@@ -21,14 +21,14 @@
     - name: "Agent Config | {{ ansible_distribution }} | Link managed {{ agent_name }} entries"
       ansible.builtin.file:
         src: "{{ role_path }}/files/{{ agent_name }}"
-        dest: "{{ ansible_user_dir }}/.{{ agent_name }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}"
         state: link
         force: true
 
     - name: "Agent Config | {{ ansible_distribution }} | Link shared agents config"
       ansible.builtin.file:
         src: "{{ role_path }}/files/agents"
-        dest: "{{ ansible_user_dir }}/.agents"
+        dest: "{{ ansible_facts['user_dir'] }}/.agents"
         state: link
         force: true
 
@@ -40,13 +40,13 @@
     - name: "Agent Config | {{ ansible_distribution }} | Copy managed {{ agent_name }} entries"
       ansible.builtin.copy:
         src: "{{ role_path }}/files/{{ agent_name }}"
-        dest: "{{ ansible_user_dir }}/.{{ agent_name }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}"
         force: true
         mode: '0755'
 
     - name: "Agent Config | {{ ansible_distribution }} | Copy shared agents config"
       ansible.builtin.copy:
         src: "{{ role_path }}/files/agents"
-        dest: "{{ ansible_user_dir }}/.agents/"
+        dest: "{{ ansible_facts['user_dir'] }}/.agents/"
         force: true
         mode: "0755"

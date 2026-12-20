@@ -10,7 +10,7 @@
       zinit update -a -q
     '
   args:
-    chdir: "{{ ansible_user_dir }}"
+    chdir: "{{ ansible_facts['user_dir'] }}"
     executable: /bin/zsh
   register: zinit_update_result
   changed_when: >

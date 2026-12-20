@@ -27,7 +27,7 @@
     - name: "Terminal | {{ ansible_distribution }} | Create symlink to role files directory"
       ansible.builtin.file:
         src: "{{ role_path }}/files"
-        dest: "{{ ansible_user_dir }}/.config/{{ terminal_name }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.config/{{ terminal_name }}"
         state: link
         force: true
 
@@ -39,5 +39,5 @@
     - name: "Terminal | {{ ansible_distribution }} | Copy role files directory to remote"
       ansible.builtin.copy:
         src: "{{ role_path }}/files"
-        dest: "{{ ansible_user_dir }}/.config/{{ terminal_name }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.config/{{ terminal_name }}"
         force: true
