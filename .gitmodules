@@ -4,11 +4,6 @@
 [submodule "ZSH-AutoSuggestions"]
   path = roles/zsh/zsh-autosuggestions
   url = git@github.com:zsh-users/zsh-autosuggestions.git
-[submodule "TPM"]
-  path = roles/tmux/files/plugins/tpm
-  url = https://github.com/tmux-plugins/tpm.git
-  branch = master
-  update = merge
 [submodule "roles/window-manager/files/quilt"]
 	path = roles/window-manager/files/quilt
 	url = git@github.com:0x56696B/quilt.git
