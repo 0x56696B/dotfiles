@@ -35,11 +35,12 @@ modelRoles:
   advisor: anthropic/claude-opus-5-5:auto
   search: anthropic/claude-haiku-5-5:auto
   sonic: anthropic/claude-haiku-5-5:medium
-  speech: local/kokoro
+  speech: local/phonon-31m
   memory: anthropic/claude-haiku-5-5:auto
   dictation: local/nemotron-streaming-en-0.6b
   tool-call-auditor: anthropic/claude-haiku-5-5:medium
   FRONTIER: anthropic/claude-fable-5-1:auto
+  judge: openrouter/~typesafe/jev-latest:auto
 defaultThinkingLevel: auto
 steeringMode: one-at-a-time
 doubleEscapeAction: none
@@ -47,6 +48,7 @@ features:
   unexpectedStopDetection: none
 tools:
   xdev: false
+  commandDocs: catalog
 showHardwareCursor: true
 task:
   showResolvedModelBadge: false
@@ -61,6 +63,7 @@ task:
   enableEffort: true
   structured: true
   maxRecursionDepth: 1
+  autoParallel: on
 proseOnlyThinking: true
 omitThinking: false
 advisor:
@@ -89,8 +92,8 @@ startup:
 branchSummary:
   enabled: false
 compaction:
-  enabled: false
-  midTurnEnabled: false
+  enabled: true
+  midTurnEnabled: true
   thresholdPercent: 75
   handoffSaveToDisk: false
   remoteStreamingV2Enabled: true
@@ -129,6 +132,7 @@ providers:
   tinyModelDevice: auto
   tinyModelDtype: auto
   kimiApiFormat: auto
+  webKeyless: true
 disabledProviders:
   - llama.cpp
   - lm-studio
@@ -136,15 +140,13 @@ speech:
   enabled: false
   enhanced: true
 secrets:
-  enabled: true
+  enabled: on
 magicKeywords:
   ultrathink: true
 memory:
   backend: local
 speechgen:
   enabled: false
-extensions:
-  - ~/.bun/install/global/node_modules/@oh-my-pi/swarm-extension
 hideThinkingBlock: true
 model:
   toolCallLoopGuard:
@@ -164,7 +166,7 @@ todo:
 grep:
   contextBefore: 3
 power:
-  sleepPrevention: system
+  sleepPrevention: idle
 disabledExtensions:
   - skill:realoem-bmw-part-crossref
   - extension-module:title
@@ -231,3 +233,7 @@ claudeResets:
   autoRedeemWeekly: unset
 composer:
   tokenRate: false
+ttsr:
+  judge: on
+toolInterceptor:
+  enabled: true
