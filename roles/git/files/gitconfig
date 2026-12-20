@@ -56,6 +56,8 @@
 	enabled = true
 [user]
 	signingkey = ~/.ssh/id_rsa.pub
+	name = Viktor Stamoff
+	email = transtrike@gmail.com
 [commit]
 	gpgSign = true
 [init]
