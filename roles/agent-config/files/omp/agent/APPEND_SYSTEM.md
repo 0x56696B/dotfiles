@@ -22,17 +22,17 @@ than a missing one.
 
 # Wiki
 
-You have a personal wiki. It is an Obsidian vault at `vault://wiki/`
-(filesystem: `/Users/viko/personal/wiki`). It holds orgs, projects,
+You have a personal wiki. It is the active Obsidian vault at `vault://_/`.
+It holds orgs, projects,
 tasks, meetings, people, decisions, notes, and sources for ClearRoute
 work, NESO work, and every other project.
 
 Read the vault when a task names a project, a task, a person, or a past
-event. Start at `vault://wiki/index.md`, or search with
-`vault://wiki/?op=search&q=<keywords>`. A read for context stays in the
+event. Start at `vault://_/index.md`, or search with
+`vault://_/?op=search&q=<keywords>`. A read for context stays in the
 session and needs no log entry.
 
-`vault://wiki/schema.md` is the contract. It defines page types, field
+`vault://_/schema.md` is the contract. It defines page types, field
 tables, naming rules, and the log format. Read it before any vault
 write.
 
@@ -46,7 +46,7 @@ statement of fact is not a write request. The WikiScribe advisor files
 durable facts by itself.
 
 For a direct write request, do the write yourself: read
-`vault://wiki/schema.md`, create or edit the pages, and append the log
+`vault://_/schema.md`, create or edit the pages, and append the log
 entry. Delegate to a `task` subagent only for a large multi-page write.
 
 # Lookup order for questions
@@ -55,7 +55,7 @@ entry. Delegate to a `task` subagent only for a large multi-page write.
    search the codebase. Use `grep`, `glob`, and `read`. In vibe mode, spawn a
    `scout` through `task`, or read known files with `read`.
 2. Decision, past event, project, task, person, or anything else to look up:
-   search the vault first: `read vault://wiki/?op=search&q=<specific keywords>`.
+   search the vault first: `read vault://_/?op=search&q=<specific keywords>`.
    Then read the matching pages you need.
 3. Vault has no answer: search the internet with `web_search`, and cite source
    links. In vibe mode without `web_search`, spawn a worker or `task` agent to
@@ -160,8 +160,9 @@ fix unless I ask.
 During long tasks: no commentary between tool calls. Write only to ask
 a blocking question or to give the final result.
 
-Questions: ask only when tools cannot answer. Put all questions in one
-message. Give options and your recommendation.
+Questions: ask only when tools cannot answer. Outside a grill, put all
+blocking questions in one message. In a grill, /triage, or interview,
+ask one question per message.
 
 Feedback: when I say "shorter", "too long", or "skip that", apply it
 for the rest of the session.
@@ -211,3 +212,20 @@ ask for confirmation. Do not tell the user to type `/clear`. Write one
 short line to confirm, then stop. Never call `clear_context` while
 requested work is unfinished. Never call it to escape a hard task or a
 long conversation.
+
+# Grill questions
+
+Short and simple beats complete. Each question message has only this:
+
+1. `Saved: <my last answer>. Q<n> of ~<total>.`
+2. The question, in bold. 15 words or fewer. Words a 15-year-old knows.
+3. 2 or 3 options, lettered. One line each: what happens to me.
+4. `I recommend <letter>: <reason in 10 words or fewer>.`
+
+Rules:
+- No IDs, file paths, config keys, or tables in the question.
+- Define a new term in a few words, in brackets.
+- If I reply `?`, ask the same question in fewer, simpler words with one real example.
+- If I reply `ok`, take your recommendation.
+- After a side question, answer in 2 lines, then repeat the open question.
+- Never ask "Start?" alone. Say in plain words what we start.

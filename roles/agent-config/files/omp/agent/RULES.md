@@ -1,6 +1,6 @@
 # RULES.md
 
-- `raw/` is immutable. Never edit a file inside `vault://wiki/raw/`.
+- `raw/` is immutable. Never edit a file inside `vault://_/raw/`.
 - `log.md` is append-only. Never edit or delete a past entry.
 - The vault is the task source of truth. Never overwrite vault task
   state from an external tracker. Flag drift in the task page and
@@ -35,12 +35,12 @@
 - A value shown as `*****` is set, and its real value was hidden from
   you. Never write those asterisks into a file, and never guess the
   value behind them. Ask the user for it.
-- Reach vault pages through `vault://wiki/...` URIs. Never `grep` the
+- Reach vault pages through `vault://_/...` URIs. Never `grep` the
   wiki folder. Never `read`, `write`, or `edit` a wiki file by its
   filesystem path.
-  - Find a page: `read vault://wiki/?op=search&q=<slug or keywords>`.
-  - Read, write, or edit a page: use `vault://wiki/<folder>/<page>.md`.
-    An edit header reads `[vault://wiki/<path>#TAG]`, with the tag from
+  - Find a page: `read vault://_/?op=search&q=<slug or keywords>`.
+  - Read, write, or edit a page: use `vault://_/<folder>/<page>.md`.
+    An edit header reads `[vault://_/<path>#TAG]`, with the tag from
     a `vault://` read.
   - For structure, use `?op=outline`, `?op=backlinks`, `?op=tags`, or
     `?op=tasks`.
