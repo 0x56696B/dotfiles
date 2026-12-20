@@ -19,6 +19,12 @@
         state: directory
         mode: "0755"
 
+    - name: "Docker | {{ ansible_facts['distribution'] }} | Ensure LaunchAgents directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents"
+        state: directory
+        mode: "0755"
+
     - name: "Docker | {{ ansible_facts['distribution'] }} | Local Colima Config"
       when: ansible_connection == "local"
       block:
