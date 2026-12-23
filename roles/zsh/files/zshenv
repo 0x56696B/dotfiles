@@ -58,6 +58,8 @@ export OLLAMA_CONTEXT_LENGTH=32768
 # Bitwarden
 if [[ `uname` == "Darwin" ]]; then
   export SSH_AUTH_SOCK=/Users/$USER/Library/Containers/com.bitwarden.desktop/Data/.bitwarden-ssh-agent.sock
+
+  export ICLOUD_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
 fi
 
 export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"
