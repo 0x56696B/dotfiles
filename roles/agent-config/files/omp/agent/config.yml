@@ -20,7 +20,7 @@ display:
   shimmer: kitt
   showTokenUsage: true
   cacheMissMarker: false
-  hideToolActivity: false
+  toolActivity: detailed
 modelTags:
   tool-call-auditor:
     name: tool-call-auditor
@@ -98,8 +98,8 @@ compaction:
   handoffSaveToDisk: false
   remoteStreamingV2Enabled: true
   methodOrder:
-    - handoff
     - remote
+    - handoff
     - soft
     - snapcompact
     - shake
@@ -163,6 +163,7 @@ astEdit:
   enabled: false
 todo:
   eager: preferred
+  midRunNudges: backoff
 grep:
   contextBefore: 3
 power:
@@ -173,7 +174,7 @@ disabledExtensions:
 tier:
   anthropic: none
 security:
-  enabled: false
+  enabled: true
 shellPath: /bin/zsh
 browser:
   relay: false
@@ -237,3 +238,5 @@ ttsr:
   judge: on
 toolInterceptor:
   enabled: true
+computer:
+  enabled: false
