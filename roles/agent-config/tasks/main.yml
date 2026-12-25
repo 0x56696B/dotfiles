@@ -37,12 +37,35 @@
   tags:
     - always
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Copy managed {{ agent_name }} entries"
+    - name: "Agent Config | {{ ansible_distribution }} | List tracked {{ agent_name }} config"
+      ansible.builtin.command: git -C "{{ role_path }}" ls-files -- "files/{{ agent_name }}"
+      delegate_to: localhost
+      register: agent_config_tracked
+      changed_when: false
+
+    # install-id is tracked but is a per-install UUID; each host generates its own.
+    - name: "Agent Config | {{ ansible_distribution }} | Select tracked {{ agent_name }} config"
+      ansible.builtin.set_fact:
+        agent_config_files: >-
+          {{ agent_config_tracked.stdout_lines
+             | map('regex_replace', '^files/' ~ agent_name ~ '/', '')
+             | reject('equalto', 'install-id')
+             | list }}
+
+    - name: "Agent Config | {{ ansible_distribution }} | Create {{ agent_name }} config folders"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ agent_config_files | map('dirname') | reject('equalto', '') | unique | list }}"
+
+    - name: "Agent Config | {{ ansible_distribution }} | Copy tracked {{ agent_name }} config"
       ansible.builtin.copy:
-        src: "{{ role_path }}/files/{{ agent_name }}"
-        dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}"
+        src: "{{ role_path }}/files/{{ agent_name }}/{{ item }}"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/{{ item }}"
+        mode: "0644"
         force: true
-        mode: '0755'
+      loop: "{{ agent_config_files }}"
 
     - name: "Agent Config | {{ ansible_distribution }} | Copy shared agents config"
       ansible.builtin.copy:

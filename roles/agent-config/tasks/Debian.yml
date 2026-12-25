@@ -1,0 +1,31 @@
+---
+- name: "Agent Config | {{ ansible_distribution }} | Install OMP"
+  when: agent_name == "omp"
+  block:
+    - name: "Agent Config | {{ ansible_distribution }} | Install omp prerequisites"
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - openssl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+      become_user: root
+
+    - name: "Agent Config | {{ ansible_distribution }} | Install omp"
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -fsSL https://omp.sh/install | sh -s -- --binary
+      args:
+        executable: /bin/bash
+        creates: "{{ ansible_facts['user_dir'] }}/.local/bin/omp"
+
+- name: "Agent Config | {{ ansible_distribution }} | OMP auth broker and gateway services"
+  when: >-
+    agent_name == "omp" and omp_auth_services_enabled and
+    inventory_hostname in omp_auth_service_debian_hosts
+  ansible.builtin.include_tasks: ../meta/omp_debian_auth_service.yml
+  tags:
+    - omp_auth_service

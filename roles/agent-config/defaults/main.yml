@@ -1,2 +1,4 @@
 ---
 agent_name: "omp"
+omp_auth_service_debian_hosts:
+  - hermes_server
