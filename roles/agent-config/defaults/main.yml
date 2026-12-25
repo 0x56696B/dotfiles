@@ -1,4 +1,7 @@
 ---
 agent_name: "omp"
+omp_auth_services_enabled: true
+omp_auth_broker_port: 8765
+omp_auth_gateway_port: 4000
 omp_auth_service_debian_hosts:
   - hermes_server

@@ -1,10 +1,38 @@
 ---
-- name: "Agent Config | {{ ansible_distribution }} | Update OMP"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Update OMP"
   when: agent_name == "omp"
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Upgrade omp"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Upgrade omp"
       community.general.homebrew:
         name:
           - can1357/tap/omp
           - obsidian
         state: latest
+
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Restart OMP auth services"
+  when: agent_name == "omp" and omp_auth_services_enabled and ansible_connection == "local"
+  tags:
+    - omp_auth_service
+  block:
+    # The broker waits up to 125 s for an in-flight refresh when it stops.
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Restart auth broker"
+      community.general.launchd:
+        name: com.user.omp-auth-broker
+        state: restarted
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth broker"
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ omp_auth_broker_port }}"
+        timeout: 60
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Restart auth gateway"
+      community.general.launchd:
+        name: com.user.omp-auth-gateway
+        state: restarted
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth gateway"
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ omp_auth_gateway_port }}"
+        timeout: 60

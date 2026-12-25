@@ -1,11 +1,11 @@
 ---
-- name: "Agent Config | {{ ansible_distribution }} | Configure OMP auth services"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Configure OMP auth services"
   become: true
   become_user: root
   tags:
     - omp_auth_service
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Write auth broker systemd unit"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Write auth broker systemd unit"
       ansible.builtin.template:
         src: omp/omp-auth-broker.service.j2
         dest: /etc/systemd/system/omp-auth-broker.service
@@ -14,7 +14,7 @@
         mode: "0644"
       register: omp_broker_unit
 
-    - name: "Agent Config | {{ ansible_distribution }} | Write auth gateway systemd unit"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Write auth gateway systemd unit"
       ansible.builtin.template:
         src: omp/omp-auth-gateway.service.j2
         dest: /etc/systemd/system/omp-auth-gateway.service
@@ -23,39 +23,39 @@
         mode: "0644"
       register: omp_gateway_unit
 
-    - name: "Agent Config | {{ ansible_distribution }} | Start auth broker"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Start auth broker"
       ansible.builtin.systemd_service:
         name: omp-auth-broker
         daemon_reload: true
         enabled: true
         state: "{{ 'restarted' if omp_broker_unit is changed else 'started' }}"
 
-    - name: "Agent Config | {{ ansible_distribution }} | Wait for auth broker"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth broker"
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ omp_auth_broker_port }}"
         timeout: 30
 
-    - name: "Agent Config | {{ ansible_distribution }} | Confirm auth broker answers"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Confirm auth broker answers"
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ omp_auth_broker_port }}/v1/healthz"
         status_code: 200
 
     # The gateway is a broker client, so it starts after the broker.
-    - name: "Agent Config | {{ ansible_distribution }} | Start auth gateway"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Start auth gateway"
       ansible.builtin.systemd_service:
         name: omp-auth-gateway
         daemon_reload: true
         enabled: true
         state: "{{ 'restarted' if omp_gateway_unit is changed else 'started' }}"
 
-    - name: "Agent Config | {{ ansible_distribution }} | Wait for auth gateway"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth gateway"
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ omp_auth_gateway_port }}"
         timeout: 30
 
-    - name: "Agent Config | {{ ansible_distribution }} | Confirm auth gateway answers"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Confirm auth gateway answers"
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ omp_auth_gateway_port }}/healthz"
         status_code: 200

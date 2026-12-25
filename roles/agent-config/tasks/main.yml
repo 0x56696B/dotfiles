@@ -1,5 +1,5 @@
 ---
-- name: "Agent Config | {{ ansible_distribution }} | Checking for distribution config: {{ ansible_facts['os_family'] }}"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Checking for distribution config: {{ ansible_facts['os_family'] }}"
   delegate_to: localhost
   ansible.builtin.stat:
     path: "{{ role_path }}/tasks/{{ ansible_facts['os_family'] }}.yml"
@@ -7,44 +7,44 @@
   tags:
     - always
 
-- name: "Agent Config | {{ ansible_distribution }} | Run Tasks: {{ ansible_facts['os_family'] }}"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Run Tasks: {{ ansible_facts['os_family'] }}"
   ansible.builtin.include_tasks: "{{ ansible_facts['os_family'] }}.yml"
   when: distribution_config.stat.exists
   tags:
     - always
 
-- name: "Agent Config | {{ ansible_distribution }} | Local config"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Local config"
   when: ansible_connection == "local"
   tags:
     - always
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Link managed {{ agent_name }} entries"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Link managed {{ agent_name }} entries"
       ansible.builtin.file:
         src: "{{ role_path }}/files/{{ agent_name }}"
         dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}"
         state: link
         force: true
 
-    - name: "Agent Config | {{ ansible_distribution }} | Link shared agents config"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Link shared agents config"
       ansible.builtin.file:
         src: "{{ role_path }}/files/agents"
         dest: "{{ ansible_facts['user_dir'] }}/.agents"
         state: link
         force: true
 
-- name: "Agent Config | {{ ansible_distribution }} | Remote config"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Remote config"
   when: ansible_connection != "local"
   tags:
     - always
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | List tracked {{ agent_name }} config"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | List tracked {{ agent_name }} config"
       ansible.builtin.command: git -C "{{ role_path }}" ls-files -- "files/{{ agent_name }}"
       delegate_to: localhost
       register: agent_config_tracked
       changed_when: false
 
     # install-id is tracked but is a per-install UUID; each host generates its own.
-    - name: "Agent Config | {{ ansible_distribution }} | Select tracked {{ agent_name }} config"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Select tracked {{ agent_name }} config"
       ansible.builtin.set_fact:
         agent_config_files: >-
           {{ agent_config_tracked.stdout_lines
@@ -52,14 +52,14 @@
              | reject('equalto', 'install-id')
              | list }}
 
-    - name: "Agent Config | {{ ansible_distribution }} | Create {{ agent_name }} config folders"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Create {{ agent_name }} config folders"
       ansible.builtin.file:
         path: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/{{ item }}"
         state: directory
         mode: "0755"
       loop: "{{ agent_config_files | map('dirname') | reject('equalto', '') | unique | list }}"
 
-    - name: "Agent Config | {{ ansible_distribution }} | Copy tracked {{ agent_name }} config"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Copy tracked {{ agent_name }} config"
       ansible.builtin.copy:
         src: "{{ role_path }}/files/{{ agent_name }}/{{ item }}"
         dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/{{ item }}"
@@ -67,7 +67,7 @@
         force: true
       loop: "{{ agent_config_files }}"
 
-    - name: "Agent Config | {{ ansible_distribution }} | Copy shared agents config"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Copy shared agents config"
       ansible.builtin.copy:
         src: "{{ role_path }}/files/agents"
         dest: "{{ ansible_facts['user_dir'] }}/.agents/"

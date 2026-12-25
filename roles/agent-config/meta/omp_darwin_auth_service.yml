@@ -1,0 +1,63 @@
+---
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Configure OMP auth services"
+  tags:
+    - omp_auth_service
+  block:
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Ensure Logs directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Library/Logs"
+        state: directory
+        mode: "0755"
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Ensure LaunchAgents directory exists"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/Library/LaunchAgents"
+        state: directory
+        mode: "0755"
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Write auth broker LaunchAgent plist"
+      ansible.builtin.template:
+        src: omp/com.user.omp-auth-broker.plist.j2
+        dest: "{{ ansible_facts['user_dir'] }}/Library/LaunchAgents/com.user.omp-auth-broker.plist"
+        mode: "0644"
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Write auth gateway LaunchAgent plist"
+      ansible.builtin.template:
+        src: omp/com.user.omp-auth-gateway.plist.j2
+        dest: "{{ ansible_facts['user_dir'] }}/Library/LaunchAgents/com.user.omp-auth-gateway.plist"
+        mode: "0644"
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Start auth broker"
+      community.general.launchd:
+        name: com.user.omp-auth-broker
+        state: started
+        enabled: true
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth broker"
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ omp_auth_broker_port }}"
+        timeout: 30
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Confirm auth broker answers"
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ omp_auth_broker_port }}/v1/healthz"
+        status_code: 200
+
+    # The gateway is a broker client, so it starts after the broker.
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Start auth gateway"
+      community.general.launchd:
+        name: com.user.omp-auth-gateway
+        state: started
+        enabled: true
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth gateway"
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ omp_auth_gateway_port }}"
+        timeout: 30
+
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Confirm auth gateway answers"
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ omp_auth_gateway_port }}/healthz"
+        status_code: 200

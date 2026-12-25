@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.user.omp-auth-gateway</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/omp</string>
+        <string>auth-gateway</string>
+        <string>serve</string>
+        <string>--bind=127.0.0.1:{{ omp_auth_gateway_port }}</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>OMP_AUTH_BROKER_URL</key>
+        <string>http://127.0.0.1:{{ omp_auth_broker_port }}</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- The gateway exits if the broker is not up yet. KeepAlive retries. -->
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <key>StandardOutPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/omp-auth-gateway.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>{{ ansible_facts['user_dir'] }}/Library/Logs/omp-auth-gateway.error.log</string>
+</dict>
+</plist>

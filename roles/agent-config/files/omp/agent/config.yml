@@ -144,7 +144,7 @@ secrets:
 magicKeywords:
   ultrathink: true
 memory:
-  backend: local
+  backend: hindsight
 speechgen:
   enabled: false
 hideThinkingBlock: true
@@ -240,3 +240,6 @@ toolInterceptor:
   enabled: true
 computer:
   enabled: false
+hindsight:
+  globalScope: false
+  scoping: per-project

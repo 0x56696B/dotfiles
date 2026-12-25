@@ -1,23 +1,23 @@
 ---
-- name: "Agent Config | {{ ansible_distribution }} | Update OMP"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Update OMP"
   when: agent_name == "omp"
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Read omp version before update"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Read omp version before update"
       ansible.builtin.command: "{{ ansible_facts['user_dir'] }}/.local/bin/omp --version"
       register: omp_version_before
       changed_when: false
 
-    - name: "Agent Config | {{ ansible_distribution }} | Upgrade omp"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Upgrade omp"
       ansible.builtin.command: "{{ ansible_facts['user_dir'] }}/.local/bin/omp update"
       changed_when: false
       timeout: 300
 
-    - name: "Agent Config | {{ ansible_distribution }} | Read omp version after update"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Read omp version after update"
       ansible.builtin.command: "{{ ansible_facts['user_dir'] }}/.local/bin/omp --version"
       register: omp_version_after
       changed_when: omp_version_after.stdout != omp_version_before.stdout
 
-- name: "Agent Config | {{ ansible_distribution }} | Restart OMP auth services"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Restart OMP auth services"
   when: >-
     agent_name == "omp" and omp_auth_services_enabled and
     inventory_hostname in omp_auth_service_debian_hosts and
@@ -27,23 +27,23 @@
   tags:
     - omp_auth_service
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Restart auth broker"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Restart auth broker"
       ansible.builtin.systemd_service:
         name: omp-auth-broker
         state: restarted
 
-    - name: "Agent Config | {{ ansible_distribution }} | Wait for auth broker"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth broker"
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ omp_auth_broker_port }}"
         timeout: 160
 
-    - name: "Agent Config | {{ ansible_distribution }} | Restart auth gateway"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Restart auth gateway"
       ansible.builtin.systemd_service:
         name: omp-auth-gateway
         state: restarted
 
-    - name: "Agent Config | {{ ansible_distribution }} | Wait for auth gateway"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Wait for auth gateway"
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: "{{ omp_auth_gateway_port }}"

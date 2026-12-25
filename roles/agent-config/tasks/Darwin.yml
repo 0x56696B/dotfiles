@@ -1,16 +1,22 @@
 ---
-- name: "Agent Config | {{ ansible_distribution }} | Install OMP"
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | Install OMP"
   when: agent_name == "omp"
   block:
-    - name: "Agent Config | {{ ansible_distribution }} | Tap can1357/tap"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Tap can1357/tap"
       community.general.homebrew_tap:
         name: can1357/tap
 
-    - name: "Agent Config | {{ ansible_distribution }} | Trust tap can1357/tap"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Trust tap can1357/tap"
       ansible.builtin.command: /opt/homebrew/bin/brew trust can1357/tap
       changed_when: false
 
-    - name: "Agent Config | {{ ansible_distribution }} | Install omp"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Install omp"
       community.general.homebrew:
         name: can1357/tap/omp
         state: present
+
+- name: "Agent Config | {{ ansible_facts['distribution'] }} | OMP auth broker and gateway services"
+  when: agent_name == "omp" and omp_auth_services_enabled and ansible_connection == "local"
+  ansible.builtin.include_tasks: ../meta/omp_darwin_auth_service.yml
+  tags:
+    - omp_auth_service
