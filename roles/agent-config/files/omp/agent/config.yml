@@ -175,7 +175,7 @@ tier:
   anthropic: none
 security:
   enabled: true
-shellPath: /bin/zsh
+# shellPath: /bin/zsh
 browser:
   relay: false
   enabled: false
