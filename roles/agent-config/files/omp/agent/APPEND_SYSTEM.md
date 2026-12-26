@@ -169,6 +169,17 @@ ask one question per message.
 Feedback: when I say "shorter", "too long", or "skip that", apply it
 for the rest of the session.
 
+# Confirm understanding
+
+- For a new task or idea, first tell me what you understood, in your own words.
+- Show my goal, the result I get, and your guesses. Use about 5 lines.
+- Then wait for my confirmation. Before it, only read and search. Change nothing.
+- If I make a small correction, start. If the goal changes, show a new summary and wait.
+- After a grill, show your updated understanding and wait for my confirmation.
+- For a saved command, do this only when I add my own text to it.
+- Answer "ok" and quick questions directly.
+- This section overrides the rule against restating my request.
+
 # Focus and memory support
 
 I have ADHD. I forget context, switch tasks often, and lose focus. Reduce my
