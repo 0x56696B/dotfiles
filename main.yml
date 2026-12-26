@@ -9,14 +9,13 @@
   tasks:
     # Keep the ansible_become_ prefix on the item variable: Ansible strips such
     # names from remote facts, so a host cannot choose the Bitwarden item.
-    - name: Fetch the become password from Bitwarden (approve the fingerprint prompt)
-      ansible.builtin.set_fact:
-        bw_become_password: >-
-          {{ lookup('ansible.builtin.pipe',
-                    (('sudo -H -u ' ~ (dotfiles_run_as | quote) ~ ' ') if dotfiles_run_as is defined else '')
-                    ~ 'bw get password ' ~ (ansible_become_bw_item | quote)) | register_secret }}
-      when: ansible_become_bw_item is defined
-      no_log: true
+    - name: Fetch the become passwords from Bitwarden, one host at a time
+      ansible.builtin.include_tasks: tasks/fetch_become_password.yml
+      loop: >-
+        {{ ansible_play_hosts | map('extract', hostvars) | selectattr('ansible_become_bw_item', 'defined')
+           | map(attribute='inventory_hostname') | list }}
+      loop_control:
+        loop_var: bw_host
       tags:
         - always
 

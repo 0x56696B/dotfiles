@@ -8,7 +8,7 @@ Personal dotfiles = Ansible playbook. Targets macOS (`Darwin`) + Debian Linux. R
 
 ## Driver
 
-`bin/dotfiles` = Python wrapper → `ansible-playbook main.yml`. Handles vault pw, one-time become pw prompt, host/role filter. Use it, not raw `ansible-playbook`.
+`bin/dotfiles` = Python wrapper → `ansible-playbook main.yml`. Handles vault pw, per-host become pw prompts, host/role filter. Use it, not raw `ansible-playbook`.
 
 ```bash
 bin/dotfiles -h                          # help
@@ -16,6 +16,7 @@ bin/dotfiles -lr                         # list roles
 bin/dotfiles -lh                         # list hosts
 bin/dotfiles -m local_mac -r neovim      # one role, one host
 bin/dotfiles -m local_mac -r zsh -r git  # multiple -r
+bin/dotfiles -m local_mac -m hermes_server  # multiple -m (same as -m a,b)
 bin/dotfiles                             # all roles, all hosts
 bin/dotfiles --debug ...                 # adds -vvv
 bin/dotfiles ... -- --check --diff       # raw flags → ansible-playbook
@@ -26,8 +27,9 @@ Args after bare `--` (or unknown via `REMAINDER`) → forwarded verbatim.
 ## Vault
 
 - `vault.secret` @ repo root = vault pw file (gitignored). Present → `--vault-password-file`. Absent → `--ask-vault-password`.
-- `inventory/hosts.yml` plaintext. `inventory/host_vars/*.yml` vault-encrypted, may carry `ansible_become_password`. Key set for all targets → no become prompt.
-- Become prompt: `bin/dotfiles` scans selected roles' `tasks/**/*.yml` (other-OS files skipped) for `become: true` or `sudo_password:`. Match → one `getpass` prompt, exported as `DOTFILES_BECOME_PASS`. `inventory/group_vars/all.yml` maps it to `ansible_become_password`, so a vault value in host_vars still wins. Every become task, brew cask `sudo_password`, and `softwareupdate --stdinpass` reuse it.
+- `inventory/hosts.yml` plaintext. `inventory/host_vars/*.yml` vault-encrypted, may carry `ansible_become_password`. Key set for a host → no typed become prompt for that host.
+- Become prompt: `bin/dotfiles` scans selected roles' `tasks/**/*.yml` (other-OS files skipped for local hosts) for `become: true` or `sudo_password:`. Match → one `getpass` prompt per targeted host without the key, exported as JSON (host → password) in `DOTFILES_BECOME_PASSWORDS`. `inventory/group_vars/all.yml` maps it to `ansible_become_password`, so a vault value in host_vars still wins. Every become task, brew cask `sudo_password`, and `softwareupdate --stdinpass` reuse it.
+- Bitwarden: host_vars with `ansible_become_bw_item` (item ID) + `ansible_become_password: "{{ bw_become_password | default('') }}"` → `main.yml` includes `tasks/fetch_become_password.yml` once per host, one host at a time. Each fetch = one fingerprint; task name shows the host.
 - Sudo mode: `sudo bin/dotfiles -m <local host> ...`. Ansible runs as root, but `main.yml` play-level `become_user` drops every task to `SUDO_USER`. Only tasks with `become_user: root` keep root. No become prompt. Local hosts only (`ansible_connection: local`); Ansible `HOME` = root's home, so no root-owned files land in `~/.ansible`.
 
 Edit encrypted host vars: `ansible-vault edit inventory/host_vars/<host>.yml --vault-password-file vault.secret`.

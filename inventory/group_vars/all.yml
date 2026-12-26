@@ -1,6 +1,7 @@
 ---
-# bin/dotfiles prompts for the become password once and exports it as
-# DOTFILES_BECOME_PASS. Host vars override group vars, so an
-# ansible_become_password set in inventory/host_vars/<host>.yml still wins.
-# Empty when bin/dotfiles did not prompt.
-ansible_become_password: "{{ lookup('ansible.builtin.env', 'DOTFILES_BECOME_PASS') }}"
+# bin/dotfiles prompts for the become password of each host that has no
+# ansible_become_password in inventory/host_vars/<host>.yml. It exports them as
+# a JSON object (host name to password) in DOTFILES_BECOME_PASSWORDS. Host vars
+# override this value. Empty when bin/dotfiles did not prompt for the host.
+ansible_become_password: >-
+  {{ (lookup('ansible.builtin.env', 'DOTFILES_BECOME_PASSWORDS') | default('{}', true) | from_json)[inventory_hostname] | default('') }}

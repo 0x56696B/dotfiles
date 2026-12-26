@@ -2,6 +2,7 @@
 
 import glob
 import getpass
+import json
 import os
 import pwd
 import re
@@ -45,7 +46,7 @@ def usage():
     print("Usage: {} [options]".format(sys.argv[0]))
     print("  -i, --inventory file      Specify the Ansible inventory file. Defaults to inventory/hosts.yml.")
     print("  -r, --roles roles         Specify comma separated roles to run, such as \"neovim,zsh\", etc.")
-    print("  -m, --machines hosts      Specify single host, such as \"local\", or multiples. Defaults to \"all\".")
+    print("  -m, --machines hosts      Specify a host, such as \"local_mac\". Repeat it or separate hosts with commas. Defaults to \"all\".")
     print("  -lh, --list-hosts         List Hosts. Used for rerun with targeting and because inventory is encrypted.")
     print("  -h, --help                Display this help message.")
     print("  --debug                   Debug issues")
@@ -55,7 +56,7 @@ def usage():
 parser = argparse.ArgumentParser(description="Run Ansible playbooks with custom options.")
 
 _ = parser.add_argument("-i", "--inventory", help="Specify the Ansible inventory file.", default=inventory_file)
-_ = parser.add_argument("-m", "--machines", help="Specify hosts to target.", default="")
+_ = parser.add_argument("-m", "--machines", help="Specify host to target. Can be repeated or comma separated.", action="append", default=[])
 _ = parser.add_argument("-r", "--roles", help="Specify role to run. Can be repeated for multiple roles", action="append", default=[])
 _ = parser.add_argument("-lh", "--list-hosts", help="List Hosts.", action="store_true")
 _ = parser.add_argument("-lr", "--list-roles", help="List Roles.", action="store_true")
@@ -65,7 +66,7 @@ _ = parser.add_argument("remainder", nargs=argparse.REMAINDER)
 args: argparse.Namespace = parser.parse_args()
 
 inventory_file: str = args.inventory
-hosts: str = args.machines
+hosts: str = ",".join(args.machines)
 playbooks: list[str] = args.roles
 list_hosts: bool = args.list_hosts
 list_roles: bool = args.list_roles
@@ -103,24 +104,6 @@ if sudo_user:
     # Keep root-owned Ansible state (~/.ansible) out of the user's home.
     ansible_env["HOME"] = pwd.getpwuid(0).pw_dir
 
-# Check if become password is present in the inventory file for the specified hosts
-become_pass_present = 0
-if hosts and not sudo_user:
-    for host in hosts.split(","):
-        if host == "all":
-            break
-
-        inventory_file_host = f"inventory/host_vars/{host}.yml"
-        key = "ansible_become_password"
-
-        pass_value = get_value_from_encrypted_file(inventory_file_host, key, VAULT_SECRET_FILE, vault_file_present)
-        if pass_value == "":
-            become_pass_present = 0
-            break
-
-        become_pass_present = 1
-
-
 # Use Vault file, if present
 if os.path.isfile(VAULT_SECRET_FILE):
     ansible_cmd += f" --vault-password-file {VAULT_SECRET_FILE}"
@@ -139,25 +122,50 @@ if list_hosts:
     _ = subprocess.run(ansible_cmd, shell=True)
     sys.exit(0)
 
-# Ask for the become password once, only if a selected role needs it. The
-# password goes to Ansible in DOTFILES_BECOME_PASS. inventory/group_vars/all.yml
-# maps it to ansible_become_password, so a vault value in host_vars still wins.
-if become_pass_present != 1 and not sudo_user:
-    # Only all-local targets run the local OS. Any other target may run any OS.
-    targets = hosts.split(",") if hosts else []
-    all_local = bool(targets) and "all" not in targets and all(
-        get_value_from_encrypted_file(
-            os.path.join(DOTFILES, f"inventory/host_vars/{host}.yml"), "ansible_connection", VAULT_SECRET_FILE, vault_file_present
-        ).strip("'\"") == "local"
-        for host in targets
+# Load and setup ansible, only if not already installed
+if shutil.which("ansible") is None:
+    load_setup()
+
+
+def resolve_hosts(pattern: str) -> list[str]:
+    """Return the host names that an Ansible host pattern matches."""
+    result = subprocess.run(
+        ["ansible", pattern, "-i", inventory_file, "--list-hosts"], capture_output=True, text=True
     )
-    os_family = OS_FAMILIES.get(sys.platform) if all_local else None
+    return re.findall(r"^    (\S+)$", result.stdout, re.MULTILINE)
+
+
+def host_var(host: str, key: str) -> str:
+    path = os.path.join(DOTFILES, f"inventory/host_vars/{host}.yml")
+    return get_value_from_encrypted_file(path, key, VAULT_SECRET_FILE, vault_file_present)
+
+
+def host_needs_prompt(host: str, roles: list[str]) -> bool:
+    """Return True if a role needs sudo on the host and host_vars has no password."""
+    if not any(role_needs_become(role, None) for role in roles):
+        return False
+    if host_var(host, "ansible_become_password"):
+        return False
+    if host_var(host, "ansible_connection").strip("'\"") != "local":
+        return True
+    # A local host runs the local OS. A remote host can run any OS.
+    os_family = OS_FAMILIES.get(sys.platform)
+    return os_family is not None and any(role_needs_become(role, os_family) for role in roles)
+
+
+# Ask for the become password of each host that needs one. The passwords go to
+# Ansible as JSON in DOTFILES_BECOME_PASSWORDS. inventory/group_vars/all.yml maps
+# them to ansible_become_password, so a value in host_vars still wins.
+if not sudo_user:
     roles_dir = os.path.join(DOTFILES, "roles")
     target_roles = playbooks or sorted(
         name for name in os.listdir(roles_dir) if os.path.isdir(os.path.join(roles_dir, name))
     )
-    if (os_family or not all_local) and any(role_needs_become(role, os_family) for role in target_roles):
-        ansible_env["DOTFILES_BECOME_PASS"] = getpass.getpass("BECOME password: ")
+    ansible_env["DOTFILES_BECOME_PASSWORDS"] = json.dumps({
+        host: getpass.getpass(f"BECOME password for {host}: ")
+        for host in resolve_hosts(hosts or "all")
+        if host_needs_prompt(host, target_roles)
+    })
 
 # Specify for which hosts/groups/machines to execute (in inventory)
 if hosts:
@@ -177,10 +185,6 @@ if debug_flag:
 
 if additional_flags:
     ansible_cmd += f" {' '.join(additional_flags)}"
-
-# Load and setup ansible, only if not already installed
-if shutil.which("ansible") is None:
-    load_setup()
 
 # Execute the ansible command
 print(f"Executing command: {ansible_cmd}")
