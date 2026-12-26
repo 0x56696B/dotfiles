@@ -37,39 +37,52 @@
   tags:
     - always
   block:
-    - name: "Agent Config | {{ ansible_facts['distribution'] }} | List tracked {{ agent_name }} config"
-      ansible.builtin.command: git -C "{{ role_path }}" ls-files -- "files/{{ agent_name }}"
-      delegate_to: localhost
-      register: agent_config_tracked
-      changed_when: false
-
-    # install-id is tracked but is a per-install UUID; each host generates its own.
-    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Select tracked {{ agent_name }} config"
-      ansible.builtin.set_fact:
-        agent_config_files: >-
-          {{ agent_config_tracked.stdout_lines
-             | map('regex_replace', '^files/' ~ agent_name ~ '/', '')
-             | reject('equalto', 'install-id')
-             | list }}
-
-    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Create {{ agent_name }} config folders"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Create config roots"
       ansible.builtin.file:
-        path: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/{{ item }}"
+        path: "{{ ansible_facts['user_dir'] }}/{{ item }}"
         state: directory
         mode: "0755"
-      loop: "{{ agent_config_files | map('dirname') | reject('equalto', '') | unique | list }}"
+      loop:
+        - ".{{ agent_name }}"
+        - ".agents"
 
-    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Copy tracked {{ agent_name }} config"
-      ansible.builtin.copy:
-        src: "{{ role_path }}/files/{{ agent_name }}/{{ item }}"
-        dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/{{ item }}"
-        mode: "0644"
-        force: true
-      loop: "{{ agent_config_files }}"
+    # Mirror only the allowlisted paths. --delete removes remote files that
+    # are gone from the repo, but only inside the allowlist. The final
+    # --exclude=* protects everything else on the remote: sessions, logs,
+    # *.db, tokens, secrets.yml, install-id.
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Sync {{ agent_name }} config"
+      ansible.posix.synchronize:
+        src: "{{ role_path }}/files/{{ agent_name }}/"
+        dest: "{{ ansible_facts['user_dir'] }}/.{{ agent_name }}/"
+        delete: true
+        owner: false
+        group: false
+        rsync_opts:
+          - "--include=/agent/"
+          - "--include=/agent/agents/***"
+          - "--include=/agent/extensions/***"
+          - "--include=/agent/rules/***"
+          - "--include=/agent/skills/***"
+          - "--include=/agent/themes/***"
+          - "--include=/agent/APPEND_SYSTEM.md"
+          - "--include=/agent/RULES.md"
+          - "--include=/agent/TITLE_SYSTEM.md"
+          - "--include=/agent/WATCHDOG.md"
+          - "--include=/agent/WATCHDOG.yml"
+          - "--include=/agent/config.yml"
+          - "--include=/agent/keybindings.yml"
+          - "--include=/agent/mcp.json"
+          - "--include=/agent/models.yml"
+          - "--exclude=*"
 
-    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Copy shared agents config"
-      ansible.builtin.copy:
-        src: "{{ role_path }}/files/agents"
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Sync shared agents config"
+      ansible.posix.synchronize:
+        src: "{{ role_path }}/files/agents/"
         dest: "{{ ansible_facts['user_dir'] }}/.agents/"
-        force: true
-        mode: "0755"
+        delete: true
+        owner: false
+        group: false
+        rsync_opts:
+          - "--include=/.skill-lock.json"
+          - "--include=/skills/***"
+          - "--exclude=*"
