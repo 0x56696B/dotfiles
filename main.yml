@@ -7,6 +7,19 @@
   become_user: "{{ dotfiles_run_as | default('root') }}"
 
   tasks:
+    # Keep the ansible_become_ prefix on the item variable: Ansible strips such
+    # names from remote facts, so a host cannot choose the Bitwarden item.
+    - name: Fetch the become password from Bitwarden (approve the fingerprint prompt)
+      ansible.builtin.set_fact:
+        bw_become_password: >-
+          {{ lookup('ansible.builtin.pipe',
+                    (('sudo -H -u ' ~ (dotfiles_run_as | quote) ~ ' ') if dotfiles_run_as is defined else '')
+                    ~ 'bw get password ' ~ (ansible_become_bw_item | quote)) | register_secret }}
+      when: ansible_become_bw_item is defined
+      no_log: true
+      tags:
+        - always
+
     - name: Setup executable playbooks
       block:
         - name: Find all roles in the roles directory
