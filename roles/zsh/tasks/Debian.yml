@@ -1,8 +1,5 @@
 ---
-- name: "ZSH | {{ ansible_distribution }} | Eza Dependency Repo"
-  ansible.builtin.include_tasks: ../meta/add_exa_repo.yml
-
-- name: "ZSH | {{ ansible_distribution }} | Install"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Install"
   ansible.builtin.apt:
     name:
       - git
@@ -10,11 +7,15 @@
       - eza
       - bat
       - zsh
-    state: latest
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
   become: true
   become_user: root
 
-- name: "ZSH | {{ ansible_distribution }} | Set shell to ZSH"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Set shell to ZSH"
   ansible.builtin.user:
-    name: "{{ ansible_env.USER }}"
+    name: "{{ ansible_facts['env']['USER'] }}"
     shell: "/bin/zsh"
+  become: true
+  become_user: root

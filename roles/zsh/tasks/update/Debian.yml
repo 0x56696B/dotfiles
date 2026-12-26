@@ -1,5 +1,5 @@
 ---
-- name: "ZSH | {{ ansible_distribution }} | Update ZInit"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Update ZInit"
   ansible.builtin.shell: |
     source $HOME/.zshrc
     source $HOME/.zshenv

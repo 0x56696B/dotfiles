@@ -1,5 +1,5 @@
 ---
-- name: "ZSH | {{ ansible_distribution }} | Update ZInit"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Update ZInit"
   ansible.builtin.shell: |
     ZINIT_ZSH="$HOME/.local/share/zinit/zinit.git/zinit.zsh"
     test -f "$ZINIT_ZSH"
@@ -12,10 +12,10 @@
   args:
     chdir: "{{ ansible_facts['user_dir'] }}"
     executable: /bin/zsh
-  register: zinit_update_result
+  register: zsh_zinit_update_result
   changed_when: >
     (
-      (zinit_update_result.stdout | default('')) is search('Updated|Updating')
+      (zsh_zinit_update_result.stdout | default('')) is search('Updated|Updating')
     )
   failed_when: >
-    zinit_update_result.rc != 0
+    zsh_zinit_update_result.rc != 0

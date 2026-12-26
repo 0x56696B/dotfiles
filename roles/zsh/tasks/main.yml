@@ -1,19 +1,19 @@
 ---
-- name: "ZSH | Checking for Distribution Config: {{ ansible_facts['os_family'] }}"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Checking for Distribution Config: {{ ansible_facts['os_family'] }}"
   delegate_to: localhost
   ansible.builtin.stat:
     path: "{{ role_path }}/tasks/{{ ansible_facts['os_family'] }}.yml"
-  register: distribution_config
+  register: zsh_distribution_config
   tags:
     - always
 
-- name: "ZSH | Run Tasks: {{ ansible_facts['os_family'] }}"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Run Tasks: {{ ansible_facts['os_family'] }}"
   ansible.builtin.include_tasks: "{{ ansible_facts['os_family'] }}.yml"
-  when: distribution_config.stat.exists
+  when: zsh_distribution_config.stat.exists
   tags:
     - always
 
-- name: "ZSH | Get all ZSH files"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Get all ZSH files"
   delegate_to: localhost
   ansible.builtin.find:
     paths: "{{ role_path }}/files"
@@ -23,12 +23,12 @@
   tags:
     - always
 
-- name: "ZSH | Local Config"
-  when: distribution_config.stat.exists and ansible_connection == "local"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Local Config"
+  when: zsh_distribution_config.stat.exists and ansible_connection == "local"
   tags:
     - always
   block:
-    - name: "ZSH | Create symlinks to role files"
+    - name: "ZSH | {{ ansible_facts['distribution'] }} | Create symlinks to role files"
       ansible.builtin.file:
         src: "{{ item.path }}"
         dest: "{{ ansible_facts['user_dir'] }}/.{{ item.path | basename }}"
@@ -38,16 +38,17 @@
       loop_control:
         label: "{{ item.path }}"
 
-- name: "ZSH | Remote Config"
-  when: distribution_config.stat.exists and ansible_connection != "local"
+- name: "ZSH | {{ ansible_facts['distribution'] }} | Remote Config"
+  when: zsh_distribution_config.stat.exists and ansible_connection != "local"
   tags:
     - always
   block:
-    - name: "ZSH | Copy role files directory to remote"
+    - name: "ZSH | {{ ansible_facts['distribution'] }} | Copy role files directory to remote"
       ansible.builtin.copy:
         src: "{{ item.path }}"
         dest: "{{ ansible_facts['user_dir'] }}/.{{ item.path | basename }}"
         force: true
+        mode: "0644"
       loop: "{{ zsh_files.files }}"
       loop_control:
         label: "{{ item.path }}"
