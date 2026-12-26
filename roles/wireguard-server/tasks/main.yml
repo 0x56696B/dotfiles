@@ -1,0 +1,16 @@
+---
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Checking for Distribution Config: {{ ansible_facts['os_family'] }}"
+  delegate_to: localhost
+  ansible.builtin.stat:
+    path: "{{ role_path }}/tasks/{{ ansible_facts['os_family'] }}.yml"
+  register: wireguard_server_distribution_config
+  tags:
+    - always
+
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Run Tasks: {{ ansible_facts['os_family'] }}"
+  ansible.builtin.include_tasks: "{{ ansible_facts['os_family'] }}.yml"
+  when:
+    - inventory_hostname in wireguard_servers
+    - wireguard_server_distribution_config.stat.exists
+  tags:
+    - always

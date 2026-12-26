@@ -1,0 +1,8 @@
+{% for key in wireguard_client_server_keys.results %}
+{% set server = wireguard_servers[key.item] %}
+[Peer]
+PublicKey = {{ key.content | b64decode | trim }}
+Endpoint = {{ server.endpoint | default(hostvars[key.item].ansible_host) }}:{{ wireguard_port }}
+AllowedIPs = {{ server.address }}/32
+PersistentKeepalive = 25
+{% endfor %}

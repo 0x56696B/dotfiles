@@ -1,0 +1,4 @@
+---
+wireguard_server_clients: "{{ wireguard_clients | dict2items | selectattr('value.servers', 'contains', inventory_hostname) | map(attribute='key') | list }}"
+wireguard_server_devices: "{{ wireguard_devices | dict2items | selectattr('value.servers', 'contains', inventory_hostname) | map(attribute='key') | list }}"
+wireguard_server_endpoint: "{{ wireguard_servers[inventory_hostname].endpoint | default(ansible_host) }}:{{ wireguard_port }}"

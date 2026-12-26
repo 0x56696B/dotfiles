@@ -1,0 +1,60 @@
+---
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Configure device {{ wireguard_device }}"
+  become: true
+  become_user: root
+  block:
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Create fragment directory for {{ wireguard_device }}"
+      ansible.builtin.file:
+        path: "/etc/wireguard/devices/{{ wireguard_device }}.d"
+        state: directory
+        mode: "0700"
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Generate key pair for {{ wireguard_device }}"
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        key="$(wg genkey)"
+        printf '%s\n' "$key" | wg pubkey > /etc/wireguard/devices/{{ wireguard_device }}.pub
+        printf 'PrivateKey = %s\n' "$key" > /etc/wireguard/devices/{{ wireguard_device }}.d/01-private-key.conf
+      args:
+        creates: "/etc/wireguard/devices/{{ wireguard_device }}.d/01-private-key.conf"
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Write interface fragment for {{ wireguard_device }}"
+      ansible.builtin.copy:
+        content: |
+          [Interface]
+          Address = {{ wireguard_devices[wireguard_device].address }}/32
+        dest: "/etc/wireguard/devices/{{ wireguard_device }}.d/00-interface.conf"
+        mode: "0600"
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Write server fragment for {{ wireguard_device }}"
+      ansible.builtin.copy:
+        content: |
+          [Peer]
+          PublicKey = {{ wireguard_server_public_key.content | b64decode | trim }}
+          Endpoint = {{ wireguard_server_endpoint }}
+          AllowedIPs = {{ wireguard_servers[inventory_hostname].address }}/32
+          PersistentKeepalive = 25
+        dest: "/etc/wireguard/devices/{{ wireguard_device }}.d/10-server.conf"
+        mode: "0600"
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Assemble config for {{ wireguard_device }}"
+      ansible.builtin.assemble:
+        src: "/etc/wireguard/devices/{{ wireguard_device }}.d"
+        dest: "/etc/wireguard/devices/{{ wireguard_device }}.conf"
+        mode: "0600"
+      diff: false
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Read public key of {{ wireguard_device }}"
+      ansible.builtin.slurp:
+        src: "/etc/wireguard/devices/{{ wireguard_device }}.pub"
+      register: wireguard_device_public_key
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Register peer {{ wireguard_device }}"
+      ansible.builtin.copy:
+        content: |
+          [Peer]
+          PublicKey = {{ wireguard_device_public_key.content | b64decode | trim }}
+          AllowedIPs = {{ wireguard_devices[wireguard_device].address }}/32
+        dest: "/etc/wireguard/{{ wireguard_interface }}.d/peer-{{ wireguard_device }}.conf"
+        mode: "0600"

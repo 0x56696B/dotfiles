@@ -154,7 +154,7 @@ def host_needs_prompt(host: str, roles: list[str]) -> bool:
 
 
 # Ask for the become password of each host that needs one. The passwords go to
-# Ansible as JSON in DOTFILES_BECOME_PASSWORDS. inventory/group_vars/all.yml maps
+# Ansible as JSON in DOTFILES_BECOME_PASSWORDS. inventory/group_vars/all/main.yml maps
 # them to ansible_become_password, so a value in host_vars still wins.
 if not sudo_user:
     roles_dir = os.path.join(DOTFILES, "roles")

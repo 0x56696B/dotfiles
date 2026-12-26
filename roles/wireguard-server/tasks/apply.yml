@@ -1,0 +1,35 @@
+---
+# The wireguard-client role also runs this file, delegated to the server, after
+# it registers its peer. It then sets wireguard_server_name.
+- name: "WireGuard Server | Apply {{ wireguard_interface }}"
+  become: true
+  become_user: root
+  vars:
+    wireguard_server_address: "{{ wireguard_servers[wireguard_server_name | default(inventory_hostname)].address }}/24"
+  block:
+    - name: "WireGuard Server | Assemble {{ wireguard_interface }}.conf"
+      ansible.builtin.assemble:
+        src: "/etc/wireguard/{{ wireguard_interface }}.d"
+        dest: "/etc/wireguard/{{ wireguard_interface }}.conf"
+        mode: "0600"
+      diff: false
+      register: wireguard_server_conf
+
+    - name: "WireGuard Server | Read the live address of {{ wireguard_interface }}"
+      ansible.builtin.command: "ip -4 -o addr show dev {{ wireguard_interface }}"
+      register: wireguard_server_live
+      check_mode: false
+      changed_when: false
+      failed_when: false
+
+    # Every run reloads, so a run that stopped half way heals on the next run. A
+    # reload applies only differences and keeps active sessions. It does not
+    # change the address, so a missing or different address needs a restart.
+    - name: "WireGuard Server | Start or reload wg-quick@{{ wireguard_interface }}"
+      ansible.builtin.systemd_service:
+        name: "wg-quick@{{ wireguard_interface }}"
+        enabled: true
+        state: "{{ 'reloaded' if ('inet ' ~ wireguard_server_address) in wireguard_server_live.stdout else 'restarted' }}"
+      changed_when: >-
+        wireguard_server_conf is changed
+        or ('inet ' ~ wireguard_server_address) not in wireguard_server_live.stdout

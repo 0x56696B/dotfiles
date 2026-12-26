@@ -1,0 +1,2 @@
+---
+wireguard_client_servers: "{{ wireguard_clients.get(inventory_hostname, {}).servers | default([]) }}"

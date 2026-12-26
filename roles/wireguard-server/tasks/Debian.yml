@@ -1,0 +1,105 @@
+---
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Configure server"
+  become: true
+  become_user: root
+  block:
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Install"
+      ansible.builtin.apt:
+        name:
+          - wireguard
+          - qrencode
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Create config directories"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - /etc/wireguard
+        - "/etc/wireguard/{{ wireguard_interface }}.d"
+        - /etc/wireguard/devices
+
+    # The private key stays on this host. Ansible never reads it.
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Generate key pair"
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        key="$(wg genkey)"
+        printf '%s\n' "$key" | wg pubkey > /etc/wireguard/{{ wireguard_interface }}.pub
+        printf 'PrivateKey = %s\n' "$key" > /etc/wireguard/{{ wireguard_interface }}.d/01-private-key.conf
+      args:
+        creates: "/etc/wireguard/{{ wireguard_interface }}.d/01-private-key.conf"
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Read public key"
+      ansible.builtin.slurp:
+        src: "/etc/wireguard/{{ wireguard_interface }}.pub"
+      register: wireguard_server_public_key
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Write interface fragment"
+      ansible.builtin.copy:
+        content: |
+          [Interface]
+          Address = {{ wireguard_servers[inventory_hostname].address }}/24
+          ListenPort = {{ wireguard_port }}
+        dest: "/etc/wireguard/{{ wireguard_interface }}.d/00-interface.conf"
+        mode: "0600"
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Find peer fragments"
+      ansible.builtin.find:
+        paths: "/etc/wireguard/{{ wireguard_interface }}.d"
+        patterns: "peer-*.conf"
+      register: wireguard_server_peer_fragments
+
+    # A client or device that is gone from the tables loses its access here.
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Remove unlisted peers"
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ wireguard_server_peer_fragments.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: >-
+        (item.path | basename) not in
+        (['peer-'] | product(wireguard_server_clients + wireguard_server_devices, ['.conf']) | map('join') | list)
+
+    # A removed device also loses its keys, so the same name gets a new key later.
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Find device files"
+      ansible.builtin.find:
+        paths: /etc/wireguard/devices
+        file_type: any
+      register: wireguard_server_device_files
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Remove files of unlisted devices"
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ wireguard_server_device_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: (item.path | basename | splitext | first) not in wireguard_server_devices
+
+    # Docker publishes Honcho on the tunnel address. This setting lets Docker
+    # start Honcho also when the tunnel is down or starts later.
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Allow services to bind the tunnel address early"
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_nonlocal_bind
+        value: "1"
+        sysctl_file: /etc/sysctl.d/90-wireguard.conf
+        sysctl_set: true
+
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Configure devices"
+  ansible.builtin.include_tasks: device.yml
+  loop: "{{ wireguard_server_devices }}"
+  loop_control:
+    loop_var: wireguard_device
+
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Apply config"
+  ansible.builtin.include_tasks: apply.yml
+
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Show how to print a device QR code"
+  ansible.builtin.debug:
+    msg: "sudo qrencode -t ansiutf8 -r /etc/wireguard/devices/{{ item }}.conf"
+  loop: "{{ wireguard_server_devices }}"

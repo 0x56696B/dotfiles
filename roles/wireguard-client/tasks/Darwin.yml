@@ -1,0 +1,45 @@
+---
+# The Mac uses the WireGuard app from the App Store, so the tunnel shows in
+# System Settings > VPN and connects only on demand. wireguard-tools only
+# creates the keys.
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Install"
+  community.general.homebrew:
+    name:
+      - wireguard-tools
+    state: latest
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Write config"
+  ansible.builtin.include_tasks: configure.yml
+  vars:
+    wireguard_client_bin_dir: "{{ ansible_facts['env']['HOMEBREW_PREFIX'] }}/bin"
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Prepare the config for the WireGuard app"
+  become: true
+  become_user: root
+  block:
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Create the import directory"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.config/wireguard"
+        state: directory
+        owner: "{{ ansible_facts['user_id'] }}"
+        mode: "0700"
+
+    # The app imports a file and names the tunnel after it.
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Copy the config for import"
+      ansible.builtin.copy:
+        src: "/etc/wireguard/{{ wireguard_interface }}.conf"
+        dest: "{{ ansible_facts['env']['HOME'] }}/.config/wireguard/{{ wireguard_interface }}.conf"
+        remote_src: true
+        owner: "{{ ansible_facts['user_id'] }}"
+        mode: "0600"
+      diff: false
+      register: wireguard_client_import
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Show how to import the tunnel"
+  ansible.builtin.debug:
+    msg: >-
+      The config changed. In the WireGuard app from the App Store, delete the old
+      {{ wireguard_interface }} tunnel if it exists, then use Import Tunnel(s) from File with
+      {{ ansible_facts['env']['HOME'] }}/.config/wireguard/{{ wireguard_interface }}.conf.
+      Connect from System Settings > VPN or the menu bar.
+  when: wireguard_client_import is changed

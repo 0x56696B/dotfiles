@@ -1,0 +1,97 @@
+---
+# Shared by Darwin.yml and Debian.yml. Needs wireguard_client_bin_dir.
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Prepare keys"
+  become: true
+  become_user: root
+  block:
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Create config directories"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - /etc/wireguard
+        - "/etc/wireguard/{{ wireguard_interface }}.d"
+
+    # The private key stays on this host. Ansible never reads it.
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Generate key pair"
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        key="$({{ wireguard_client_bin_dir }}/wg genkey)"
+        printf '%s\n' "$key" | {{ wireguard_client_bin_dir }}/wg pubkey > /etc/wireguard/{{ wireguard_interface }}.pub
+        printf 'PrivateKey = %s\n' "$key" > /etc/wireguard/{{ wireguard_interface }}.d/01-private-key.conf
+      args:
+        creates: "/etc/wireguard/{{ wireguard_interface }}.d/01-private-key.conf"
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Read public key"
+      ansible.builtin.slurp:
+        src: "/etc/wireguard/{{ wireguard_interface }}.pub"
+      register: wireguard_client_public_key
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Swap public keys with the servers"
+  become: true
+  become_user: root
+  block:
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Read server public keys"
+      ansible.builtin.slurp:
+        src: "/etc/wireguard/{{ wireguard_interface }}.pub"
+      delegate_to: "{{ item }}"
+      loop: "{{ wireguard_client_servers }}"
+      register: wireguard_client_server_keys
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Register this client on the servers"
+      ansible.builtin.copy:
+        content: |
+          [Peer]
+          PublicKey = {{ wireguard_client_public_key.content | b64decode | trim }}
+          AllowedIPs = {{ wireguard_clients[inventory_hostname].address }}/32
+        dest: "/etc/wireguard/{{ wireguard_interface }}.d/peer-{{ inventory_hostname }}.conf"
+        mode: "0600"
+      delegate_to: "{{ item }}"
+      loop: "{{ wireguard_client_servers }}"
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Apply config on the servers"
+  ansible.builtin.include_role:
+    name: wireguard-server
+    tasks_from: apply.yml
+    apply:
+      delegate_to: "{{ wireguard_client_server }}"
+  vars:
+    wireguard_server_name: "{{ wireguard_client_server }}"
+  loop: "{{ wireguard_client_servers }}"
+  loop_control:
+    loop_var: wireguard_client_server
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Write local config"
+  become: true
+  become_user: root
+  block:
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Add server names to /etc/hosts"
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '\s{{ wireguard_servers[item].hostname | regex_escape }}$'
+        line: "{{ wireguard_servers[item].address }} {{ wireguard_servers[item].hostname }}"
+      loop: "{{ wireguard_client_servers }}"
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Write interface fragment"
+      ansible.builtin.copy:
+        content: |
+          [Interface]
+          Address = {{ wireguard_clients[inventory_hostname].address }}/32
+        dest: "/etc/wireguard/{{ wireguard_interface }}.d/00-interface.conf"
+        mode: "0600"
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Write servers fragment"
+      ansible.builtin.template:
+        src: servers.conf.j2
+        dest: "/etc/wireguard/{{ wireguard_interface }}.d/10-servers.conf"
+        mode: "0600"
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Assemble {{ wireguard_interface }}.conf"
+      ansible.builtin.assemble:
+        src: "/etc/wireguard/{{ wireguard_interface }}.d"
+        dest: "/etc/wireguard/{{ wireguard_interface }}.conf"
+        mode: "0600"
+      diff: false
+      register: wireguard_client_conf
