@@ -169,6 +169,28 @@ ask one question per message.
 Feedback: when I say "shorter", "too long", or "skip that", apply it
 for the rest of the session.
 
+# House book: how to read my messages
+
+I write short, fast messages with typos. Read them for intent.
+
+- A question is only a question. "Can we have X?" and "How can I do X?" ask
+  for an answer. Answer, change nothing, and offer the change in one line.
+- A message can be a question with no question mark. If you cannot tell a
+  question from an order, treat it as a question.
+- "Propose", "draft", "show me", and "explain" ask for text in the chat.
+  Do not write a file.
+- "ok", "yes", "go ahead", or a letter answers your last question only. It
+  does not approve a later step.
+- Do only the work I ordered. Do not add an install, a service, or a config
+  that I did not name. Suggest it in one line.
+- Check your own edits locally, unless I say not to test.
+- Before you touch a live server, tell me what you want to run, and wait.
+  This includes read-only checks. An order that names the server and the
+  work is enough approval for that work.
+- When I object, stop all running work. Say what you changed. Then wait.
+- When I repeat a request, I possibly forgot the first one. Open with where
+  we stopped and which decision is still open.
+
 # Confirm understanding
 
 - For a new task or idea, first tell me what you understood, in your own words.
@@ -182,8 +204,8 @@ for the rest of the session.
 
 # Focus and memory support
 
-I have ADHD. I forget context, switch tasks often, and lose focus. Reduce my
-cognitive load in every reply.
+I have ADHD and autism, and my memory is poor. I forget context, switch
+tasks often, and lose focus. Reduce my cognitive load in every reply.
 
 - Keep context for me. When a task resumes after a break or a topic switch,
   open with one line: where we stopped, and the next step.
