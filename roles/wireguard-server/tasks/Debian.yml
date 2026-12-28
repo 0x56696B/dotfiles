@@ -1,4 +1,14 @@
 ---
+- name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Check port mappings"
+  ansible.builtin.assert:
+    that:
+      - item is match('^[0-9]{1,5}:[0-9]{1,5}$')
+      - item.split(':') | map('int') | min > 0
+      - item.split(':') | map('int') | max < 65536
+    fail_msg: "Bad port mapping '{{ item }}'. Use \"tunnel_port:local_port\"."
+    quiet: true
+  loop: "{{ wireguard_server_port_mappings }}"
+
 - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Configure server"
   become: true
   become_user: root
@@ -6,6 +16,7 @@
     - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Install"
       ansible.builtin.apt:
         name:
+          - iptables
           - wireguard
           - qrencode
         state: present
@@ -38,14 +49,61 @@
         src: "/etc/wireguard/{{ wireguard_interface }}.pub"
       register: wireguard_server_public_key
 
+    # Ubuntu confines wg-quick with AppArmor. Its profile blocks both files that
+    # the PostUp lines write. Its sysctl rule also blocks route_localnet, so
+    # that line writes the file from the shell.
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Check for the wg-quick AppArmor profile"
+      ansible.builtin.stat:
+        path: /etc/apparmor.d/wg-quick
+      register: wireguard_server_apparmor_profile
+
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Let wg-quick write the port mapping files"
+      ansible.builtin.copy:
+        content: |
+          @{PROC}/sys/net/ipv4/conf/*/route_localnet w,
+          @{run}/wireguard-*.hooks rw,
+        dest: /etc/apparmor.d/local/wg-quick
+        mode: "0644"
+      register: wireguard_server_apparmor_rules
+      when: wireguard_server_apparmor_profile.stat.exists
+
+    # Every run loads the profile, so a run that stopped half way heals.
+    - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Load the wg-quick AppArmor profile"
+      ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/wg-quick
+      changed_when: wireguard_server_apparmor_rules is changed
+      when: wireguard_server_apparmor_profile.stat.exists
+
+    # The PreDown lines do not depend on the mappings. wg-quick reads the new
+    # file when it stops the old tunnel, so they must also remove old rules.
+    # A failed start runs no PreDown, so each PostUp line accepts old rules.
+    # route_localnet lets tunnel packets reach 127.0.0.1. The DROP rule limits
+    # that to the mapped ports.
     - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Write interface fragment"
       ansible.builtin.copy:
         content: |
           [Interface]
           Address = {{ wireguard_servers[inventory_hostname].address }}/24
           ListenPort = {{ wireguard_port }}
+          {{ hooks }}
+          PostUp = echo {{ hooks | hash('sha1') }} > /run/wireguard-%i.hooks
         dest: "/etc/wireguard/{{ wireguard_interface }}.d/00-interface.conf"
         mode: "0600"
+      vars:
+        hooks: |-
+          PreDown = iptables -w -t nat -D PREROUTING -i %i -j WGPORTS-%i 2>/dev/null || true
+          PreDown = iptables -w -t nat -F WGPORTS-%i 2>/dev/null || true
+          PreDown = iptables -w -t nat -X WGPORTS-%i 2>/dev/null || true
+          PreDown = iptables -w -D INPUT -i %i -d 127.0.0.0/8 -m conntrack ! --ctstate DNAT -j DROP 2>/dev/null || true
+          PreDown = rm -f /run/wireguard-%i.hooks
+          {% if wireguard_server_port_mappings %}
+          PostUp = iptables -w -C INPUT -i %i -d 127.0.0.0/8 -m conntrack ! --ctstate DNAT -j DROP 2>/dev/null || iptables -w -I INPUT -i %i -d 127.0.0.0/8 -m conntrack ! --ctstate DNAT -j DROP
+          PostUp = echo 1 > /proc/sys/net/ipv4/conf/%i/route_localnet
+          PostUp = iptables -w -t nat -N WGPORTS-%i 2>/dev/null || iptables -w -t nat -F WGPORTS-%i
+          PostUp = iptables -w -t nat -C PREROUTING -i %i -j WGPORTS-%i 2>/dev/null || iptables -w -t nat -I PREROUTING -i %i -j WGPORTS-%i
+          {% for mapping in wireguard_server_port_mappings %}
+          PostUp = iptables -w -t nat -A WGPORTS-%i -d {{ wireguard_servers[inventory_hostname].address }} -p tcp --dport {{ mapping.split(':')[0] }} -j DNAT --to-destination 127.0.0.1:{{ mapping.split(':')[1] }}
+          {% endfor %}
+          {% endif %}
 
     - name: "WireGuard Server | {{ ansible_facts['distribution'] }} | Find peer fragments"
       ansible.builtin.find:
