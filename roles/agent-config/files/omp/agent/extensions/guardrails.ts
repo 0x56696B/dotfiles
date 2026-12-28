@@ -1119,6 +1119,52 @@ function existsWithoutManagedHeader(path: string): boolean {
   }
 }
 
+// ─── ansible-vault: forbidden outright ────────────────────────────────────
+// The agent never runs ansible-vault. A command that only mentions the name
+// (grep, echo) passes. `bin/dotfiles` calls it internally and stays allowed.
+//
+// KNOWN BYPASSES (a guardrail, not a sandbox): a name built from variables,
+// a script file that calls it, the Ansible Python vault library.
+const COMMAND_PREFIX_RE =
+  /^(?:sudo|doas|command|exec|env|nohup|time|timeout|nice|xargs|uv|uvx|pipx|poetry|run|then|do|else|if|elif|while|until|!|\{|\(|-.*|\d+[smhd]?|\w+=.*)$/s;
+// A short option that can take a value (`sudo -u root`, `xargs -I {}`, `env -u FOO`).
+const OPTION_WITH_VALUE_RE = /^-[aCDdEghIkLnPprstu]$/;
+const ANSIBLE_VAULT_WORD_RE = /(?:^|\/)ansible-vault$/;
+const SUBSTITUTION_RE = /(?:\$\(|<\(|`)([^()`]*)/g;
+const EXECUTES_RE = /\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*)\(|\bsh\(|\$`|\bspawn(?:Sync)?\(|\bexec\w*\(|\btool\.bash\(/;
+
+function shellRunsAnsibleVault(command: string): boolean {
+  for (const [, inner] of command.matchAll(SUBSTITUTION_RE)) {
+    if (shellRunsAnsibleVault(inner!)) return true;
+  }
+  return splitTopLevelSegments(command).some((segment) => {
+    const words = tokenize(segment);
+    while (words.length > 0 && COMMAND_PREFIX_RE.test(words[0]!)) {
+      const option = words.shift()!;
+      // `sudo -n` takes no value, so never skip over the command itself.
+      if (OPTION_WITH_VALUE_RE.test(option) && !ANSIBLE_VAULT_WORD_RE.test(words[0] ?? "")) words.shift();
+    }
+    const name = (words[0] ?? "").replace(/^\(+/, "").split("/").pop()!;
+    if (name === "ansible-vault") return true;
+    // `bash -c '…'`, `ssh host '…'`, `eval '…'`: the argument is a command.
+    if (!/^(?:(?:ba|z|da)?sh|ssh|eval)$/.test(name)) return false;
+    return words.slice(1).some((w) => (/\s/.test(w) ? shellRunsAnsibleVault(w) : name === "eval" && w === "ansible-vault"));
+  });
+}
+
+/** True if a bash or eval call runs ansible-vault. */
+function runsAnsibleVault(toolName: string, input: Record<string, unknown>): boolean {
+  if (toolName !== "bash" && toolName !== "eval") return false;
+  const text = callText(toolName, input);
+  if (toolName === "bash") return shellRunsAnsibleVault(text);
+  // eval: an IPython-style `!` line, or a string that starts with the command next to an exec call.
+  if (/^\s*!.*\bansible-vault\b/m.test(text)) return true;
+  return EXECUTES_RE.test(text) && /["'`]\s*(?:[^"'`\s]*\/)?ansible-vault\b/.test(text);
+}
+
+const ANSIBLE_VAULT_REASON =
+  "guardrails: `ansible-vault` commands are forbidden. Do not work around this block. Ask the user to run the command in their own terminal.";
+
 // ─── Hook factory ─────────────────────────────────────────────────────────────
 
 export default function guardrails(pi: ExtensionAPI): void {
@@ -1223,6 +1269,10 @@ export default function guardrails(pi: ExtensionAPI): void {
         );
         if (denial) return denial;
       }
+    }
+
+    if (runsAnsibleVault(toolName, input)) {
+      return { block: true, reason: ANSIBLE_VAULT_REASON };
     }
 
     // ── read tool ──────────────────────────────────────────────────────────────
