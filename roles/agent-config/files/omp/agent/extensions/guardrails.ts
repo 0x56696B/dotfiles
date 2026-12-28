@@ -66,67 +66,6 @@ const DOTENV_TEMPLATE_PATTERNS: string[] = [
 // and .env.development.local. `**/*.env` covers files such as prod.env.
 const DOTENV_LIVE_PATTERNS: string[] = ["**/.env", "**/.env.*", "**/.envrc", "**/*.env"];
 
-// ─── Blocked commands ──────────────────────────────────────────────────────────
-// Base command names (argv[0], basename only — e.g. "env" also catches
-// "/usr/bin/env") that prompt for approval whenever they appear in COMMAND
-// POSITION, not merely as text/arguments elsewhere in the line (so "echo env
-// vars" and "grep env file" are NOT prompted, but "env", "sudo env", "cmd
-// && printenv", "FOO=bar env" are).
-//
-// KNOWN BYPASSES (documented, not fixed — this is a guardrail, not a sandbox):
-//   - command substitution: echo $(env), echo `printenv`
-//   - indirection through an interpreter: bash -c env, sh -c printenv
-//   - variable indirection: X=env; $X
-//   - wrapper flags: "sudo -u other env" or "nice -n 5 env" are NOT
-//     unwrapped — the flag/value token is (wrongly) treated as argv0, so the
-//     real command escapes detection. Flag-aware unwrapping per-wrapper is
-//     deliberately not implemented (unbounded shell-syntax special-casing).
-//   - double-quoted line continuation: "e\<newline>nv" is elided by the real
-//     shell inside double quotes too (POSIX escapes $, `, ", \, newline
-//     there); this detector only elides it when UNquoted, so a double-quoted
-//     line-continuation spelling of "env" is not currently caught.
-//   - aliases/shell functions named differently that exec into env/printenv
-//   - any language runtime reading process env directly OTHER than python's
-//     `os.environ`/`os.getenv` (node process.env, ruby ENV, perl %ENV, php
-//     getenv() are not covered) — see PYTHON_ENV_ACCESS_RE below for python.
-// Add or remove entries here to adjust the policy.
-const BLOCKED_COMMANDS: string[] = ["env", "printenv"];
-
-// Leading wrapper commands stripped before checking the real argv0 (each may
-// itself be preceded by more VAR=value assignments, which are stripped too).
-// Only wrappers commonly invoked flag-free are listed — see bypass note above.
-const COMMAND_WRAPPERS: Record<string, true> = {
-  sudo: true,
-  command: true,
-  exec: true,
-  nohup: true,
-};
-
-// ─── Python env-variable access ────────────────────────────────────────────
-// Best-effort detection of Python code — inline `-c`, or embedded in a
-// nested interpreter call — that reads process environment variables. This
-// closes the most common bypass of BLOCKED_COMMANDS above: `env`/`printenv`
-// are blocked, but `python3 -c "import os; print(os.environ)"` reads the
-// same data and is not a "command" match.
-//
-// Matched against the FULL command text, not just argv0 position, so it
-// also catches indirection like `bash -c "python3 -c '...'"`.
-//
-// KNOWN BYPASSES (documented, not fixed):
-//   - a python SCRIPT FILE (not inline -c) that reads os.environ internally
-//     is invisible to a static command-line check.
-//   - equivalent but unlisted spellings (os.environb, ctypes/FFI getenv,
-//     subprocess.run(["env"])) are not matched.
-//   - other language runtimes (node, ruby, perl, php, …) are not covered.
-// Add or broaden the regexes below to adjust the policy.
-const PYTHON_INTERPRETER_RE = /\b(?:python3?|python2|ipython3?|py)\b/;
-const PYTHON_ENV_ACCESS_RE = /\bos\.environ\b|\bos\.getenv\s*\(|\bgetenv\s*\(|\benviron\b/;
-
-/** True if the command mentions a python interpreter AND an env-reading pattern. */
-function pythonEnvAccessIn(command: string): boolean {
-  return PYTHON_INTERPRETER_RE.test(command) && PYTHON_ENV_ACCESS_RE.test(command);
-}
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function expandHome(p: string): string {
@@ -370,42 +309,6 @@ function tokenize(segment: string): string[] {
   return tokens;
 }
 
-/**
- * Resolve the real argv[0] basename of a single command segment, skipping
- * leading VAR=value assignments and known no-op wrapper commands (sudo,
- * command, exec, nice, nohup, ionice), each of which may itself be preceded
- * by more assignments.
- */
-function argv0Of(segment: string): string | null {
-  const tokens = tokenize(segment);
-  let i = 0;
-  const skipAssignments = () => {
-    while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i++;
-  };
-  skipAssignments();
-  while (i < tokens.length) {
-    const base = tokens[i].split("/").pop() ?? tokens[i];
-    if (COMMAND_WRAPPERS[base]) {
-      i++;
-      skipAssignments();
-      continue;
-    }
-    break;
-  }
-  const cmd = tokens[i];
-  if (!cmd) return null;
-  return cmd.split("/").pop() ?? cmd;
-}
-
-/** Return the first blocked command name found in command position, else null. */
-function blockedCommandIn(command: string): string | null {
-  for (const segment of splitTopLevelSegments(command)) {
-    const base = argv0Of(segment);
-    if (base && BLOCKED_COMMANDS.includes(base)) return base;
-  }
-  return null;
-}
-
 // ─── Browser auth-artifact protection (NESO headless-login profile) ───────
 // The persistent Chrome profile configured via the playwright MCP server's
 // `--user-data-dir` (see mcp.json) holds a captured, already-authenticated
@@ -559,10 +462,10 @@ const BLOCKED_MCP_TOOL_NAMES: Record<string, true> = {
   mcp__playwright_browser_console_messages: true,
 };
 
-// ─── Dotenv secret masking (Layer B) ───────────────────────────────────────
-// Rewrites `KEY=<secret>` to `KEY=*****` in tool results for dotenv files,
-// so a dotenv read never needs an interactive prompt: the key (and whether
-// it is set) stays visible, only the secret part of the value is hidden.
+// ─── Dotenv and env-dump masking (Layer B) ────────────────────────────────
+// Rewrites `KEY=<value>` to `KEY=*****` in tool results. The agent learns that
+// a variable exists, not what it holds. Only empty values, placeholders,
+// numbers up to 5 digits, and URLs (without their secret parts) stay visible.
 
 const VALUE_MASK = "*****"; // exactly five ASCII asterisks — fixed width, not
 // one asterisk per character. A length-preserving mask would leak the value
@@ -570,11 +473,9 @@ const VALUE_MASK = "*****"; // exactly five ASCII asterisks — fixed width, not
 // characters or more would collide with the Layer A regex floor in
 // secrets.yml.
 
-// Framework prefixes whose owning build tool already ships the value to the
-// client bundle, so showing it adds no exposure. Sources: Next.js, Vite, CRA,
-// Expo, Astro/SvelteKit first-party env-variable docs.
-const PUBLIC_KEY_PREFIXES = ["NEXT_PUBLIC_", "VITE_", "REACT_APP_", "EXPO_PUBLIC_", "PUBLIC_"];
-
+const SHORT_NUMBER_RE = /^\d{1,5}$/;
+const URL_VALUE_RE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/\S*$/;
+const URL_RUN_RE = /[A-Za-z0-9+=_-]{20,}/g;
 // Placeholder and template value shapes. Booleans and $VAR/${VAR} forms come
 // from the gitleaks global allowlist (config/gitleaks.toml:22-67).
 const PLACEHOLDER_VALUE_RE =
@@ -592,11 +493,7 @@ function isStrongSecretKey(key: string): boolean {
   return STRONG_SECRET_KEY_RE.test(key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[.-]/g, "_"));
 }
 
-const HEX_RE = /^[0-9a-fA-F]+$/;
-const BASE64_RE = /^[A-Za-z0-9+/\-_]+={0,3}$/;
 const MIN_ENTROPY_LEN = 20;   // original truffleHog get_strings_of_set threshold
-const HEX_ENTROPY_LIMIT = 3.0;    // detect-secrets HexHighEntropyString default
-const BASE64_ENTROPY_LIMIT = 4.5; // detect-secrets Base64HighEntropyString default
 const MIXED_ENTROPY_LIMIT = 3.5;  // gitleaks generic-api-key entropy floor
 
 /** Standard per-character Shannon entropy in bits over the observed distribution. */
@@ -626,40 +523,31 @@ function requote(original: string, inner: string): string {
   return inner;
 }
 
-/**
- * Classify a single dotenv value. Evaluated in exactly this order — the
- * order is load-bearing: the strong-key rule must precede any low-entropy
- * allowance, otherwise `ADMIN_PASSWORD=letmein` classifies as safe. The
- * gitleaks "letters-only means not a secret" allowlist rule is deliberately
- * NOT ported for that reason.
- */
-export function classifyEnvValue(key: string, rawValue: string): "safe" | "redact" {
-  const value = stripQuotes(rawValue.trim());
-  if (value === "") return "safe";
-  if (PUBLIC_KEY_PREFIXES.some((p) => key.startsWith(p))) return "safe";
-  if (PLACEHOLDER_VALUE_RE.test(value)) return "safe";
-  if (isStrongSecretKey(key)) return "redact";
-  if (value.length >= MIN_ENTROPY_LEN) {
-    if (HEX_RE.test(value) && shannonEntropy(value) > HEX_ENTROPY_LIMIT) return "redact";
-    if (BASE64_RE.test(value) && shannonEntropy(value) > BASE64_ENTROPY_LIMIT) return "redact";
-    if (shannonEntropy(value) > MIXED_ENTROPY_LIMIT) return "redact";
-  }
-  return "safe";
+// A URL with embedded credentials. Group 2 is the password.
+const URL_CREDENTIAL_RE = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^:/?#\s@]*:)([^@/?#\s]+)(@.*)$/;
+
+/** Mask the password, secret query values, and random-looking runs of a URL. Host and port stay. */
+function maskUrl(url: string): string {
+  return url
+    .replace(URL_CREDENTIAL_RE, `$1${VALUE_MASK}$3`)
+    .replace(/([?&#])([^=&#?]+)=([^&#]+)/g, (whole, sep: string, name: string, value: string) =>
+      isStrongSecretKey(name) || /^(?:key|sig|signature)$/i.test(name) || hasOpaqueSegment(value)
+        ? `${sep}${name}=${VALUE_MASK}`
+        : whole,
+    )
+    .replace(URL_RUN_RE, (run) => (hasOpaqueSegment(run) ? VALUE_MASK : run));
 }
 
-// A URL with embedded credentials: mask the password only. Host, port,
-// database name, and user stay visible, because those are the parts an
-// agent needs to reason about a connection string.
-const URL_CREDENTIAL_RE = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^:/?#\s@]+:)([^@/?#\s]+)(@.*)$/;
-
-/** Replacement value for one entry, or null to leave the line untouched. */
-export function maskEnvValue(key: string, rawValue: string): string | null {
+/** Replacement for one env value, or null to leave it visible. */
+export function maskEnvValue(rawValue: string): string | null {
   const trimmed = rawValue.trim();
-  const inner = stripQuotes(trimmed);
-  const url = URL_CREDENTIAL_RE.exec(inner);
-  if (url) return requote(trimmed, `${url[1]}${VALUE_MASK}${url[3]}`);
-  if (classifyEnvValue(key, rawValue) === "redact") return VALUE_MASK;
-  return null;
+  const value = stripQuotes(trimmed);
+  if (URL_VALUE_RE.test(value)) {
+    const masked = maskUrl(value);
+    return masked === value ? null : requote(trimmed, masked);
+  }
+  if (value === "" || SHORT_NUMBER_RE.test(value) || PLACEHOLDER_VALUE_RE.test(value)) return null;
+  return VALUE_MASK;
 }
 
 // Group 1 absorbs the read/grep line-number prefix (readLineNumbers: true,
@@ -717,7 +605,7 @@ export function redactDotenvText(text: string): { text: string; masked: number }
         continue;
       }
     }
-    const replacement = maskEnvValue(key, rawValueRest);
+    const replacement = maskEnvValue(rawValueRest);
     if (replacement !== null) {
       out.push(`${prefix}${exportWord}${key}${operator}${replacement}`);
       masked++;
@@ -726,6 +614,29 @@ export function redactDotenvText(text: string): { text: string; masked: number }
     }
   }
   return { text: out.join("\n"), masked };
+}
+
+// `KEY: value` lines of `docker compose config` and of a printed JS env object.
+const UPPER_PAIR_LINE_RE = /^([*\s]*(?:\d+[:|]\s?)?\s*(?:-\s+)?)([A-Z][A-Z0-9_]*)(:\s+)(.+?)(,?)$/;
+// Any key name, used only inside an `environment:` block.
+const BLOCK_PAIR_LINE_RE = /^([*\s]*(?:\d+[:|]\s?)?\s*(?:-\s+)?)([A-Za-z_][\w.-]*)(:\s+|=)(.+?)(,?)$/;
+// `"KEY=value",` entries of the `Env` array in `docker inspect`.
+const JSON_ENV_ENTRY_RE = /^(\s*")([A-Za-z_]\w*)(=)((?:[^"\\]|\\.)*)(",?)$/;
+
+function redactEnvStructures(text: string): { text: string; masked: number } {
+  let blockIndent = -1;
+  let masked = 0;
+  const lines = text.split("\n").map((line) => {
+    const indent = line.search(/\S/);
+    if (indent >= 0 && indent <= blockIndent) blockIndent = -1;
+    if (/^\s*environment:\s*$/.test(line)) blockIndent = indent;
+    const m = JSON_ENV_ENTRY_RE.exec(line) ?? (blockIndent >= 0 ? BLOCK_PAIR_LINE_RE : UPPER_PAIR_LINE_RE).exec(line);
+    const replacement = m ? maskEnvValue(m[4]!) : null;
+    if (!m || replacement === null) return line;
+    masked++;
+    return `${m[1]}${m[2]}${m[3]}${replacement}${m[5]}`;
+  });
+  return { text: lines.join("\n"), masked };
 }
 
 /** True if a `read`/`grep`/`bash`/`eval` call's path, command, or code names a dotenv file. */
@@ -756,12 +667,10 @@ function resultTouchesDotenv(toolName: string, input: Record<string, unknown>): 
 //
 // omp's own `secrets` setting stays on: it covers values in omp's environment.
 //
-// KNOWN BYPASSES (documented, not fixed):
-//   - a short password (no digit/letter mix, or under 8 characters) printed
-//     without its key.
-//   - a value from a container, remote host, or vault that is under 20
-//     characters, printed without its key before any keyed output showed it.
-//   - partial or transformed values (first N characters, reversed, encrypted).
+// KNOWN BYPASSES (documented, not fixed; this is a guardrail, not a sandbox):
+//   - a value that only the shell sets, or that comes from a file, container,
+//     or remote host under a key that does not look secret, printed alone.
+//   - transformed values (reversed, encrypted, split by custom code).
 //     Base64 and percent-encoding of a known value ARE masked.
 
 /** Files whose whole content is one secret. */
@@ -789,6 +698,8 @@ let knownSecretsLongestFirst: string[] | null = null;
 const loadedFileMtimes = new Map<string, number>();
 /** `local://N.log` spills and job ids produced by env-revealing calls. */
 const taintedRefs = new Set<string>();
+/** Spills and job ids of calls whose output is hidden as a whole. */
+const hiddenRefs = new Set<string>();
 /** Files the agent read with masked values; a mask write-back there is blocked. */
 const maskedPaths = new Set<string>();
 
@@ -800,8 +711,8 @@ function isDistinctive(value: string): boolean {
   return [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length >= 3;
 }
 
-function learnSecret(value: string): void {
-  if (!isDistinctive(value)) return;
+/** Remember a value and its usual encodings. */
+function addKnownValue(value: string): void {
   const bytes = Buffer.from(value, "utf8");
   // Base64 of a whole number of 3-byte groups is stable whatever follows it.
   const base64 = bytes.subarray(0, bytes.length - (bytes.length % 3)).toString("base64");
@@ -812,9 +723,31 @@ function learnSecret(value: string): void {
   }
 }
 
+function learnSecret(value: string): void {
+  if (isDistinctive(value)) addKnownValue(value);
+}
+
+// Variables of the OS and terminal. Masking them would hide ordinary output.
+const SYSTEM_ENV_KEY_RE =
+  /^(?:HOME|USER|LOGNAME|SHELL|PATH|PWD|OLDPWD|LANG|LANGUAGE|LC_\w+|TERM\w*|COLORTERM|EDITOR|VISUAL|PAGER|TMPDIR|DISPLAY|NODE_ENV|XDG_\w+|XPC_\w+|__CF\w+|HOMEBREW_\w+)$/;
+
+/** Learn the values of omp's own environment, so `echo $NAME` output is masked. */
+function learnProcessEnv(): void {
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!value || SYSTEM_ENV_KEY_RE.test(key)) continue;
+    if (URL_VALUE_RE.test(value)) {
+      const password = URL_CREDENTIAL_RE.exec(value)?.[2];
+      if (password) learnSecret(password);
+      continue;
+    }
+    if (value.length < MIN_KNOWN_SECRET_LEN || /^(?:~?\/|\.{1,2}\/)/.test(value)) continue;
+    if (maskEnvValue(value) !== null) addKnownValue(value);
+  }
+}
+
 /** Learn a keyed value when its key or its shape says it is a secret. */
 function learnKeyedValue(key: string, value: string): void {
-  if (PUBLIC_KEY_PREFIXES.some((p) => key.startsWith(p)) || PLACEHOLDER_VALUE_RE.test(value)) return;
+  if (PLACEHOLDER_VALUE_RE.test(value)) return;
   const url = URL_CREDENTIAL_RE.exec(value);
   if (url) return learnSecret(url[2]!);
   if (!isStrongSecretKey(key) && !hasOpaqueSegment(value)) return;
@@ -922,8 +855,23 @@ const ENV_REVEALING_RES: RegExp[] = [
   /\$\{?!?\w*(?:KEY|SECRET|TOKEN|PASS|PASSWORD|BEARER|CREDENTIAL)/i,
 ];
 
-type ScrubScope = { dotenv: boolean; envLike: boolean };
-const NO_SCOPE: ScrubScope = { dotenv: false, envLike: false };
+// Commands and code that print whole environments. Every value in their output is masked.
+const ENV_DUMP_RES: RegExp[] = [
+  /(?:^|[\s;|&("'`/])env(?:[ \t]+-[0v])*[ \t]*(?=$|[|;&>)"'`])/m,
+  /(?:^|[\s;|&("'`/])printenv\b/,
+  /\b(?:declare|typeset|export)\s+-[a-z]*[px]/,
+  /\bcompgen\s+-[a-z]*[ve]/,
+  /(?:^|[;|&\n])\s*set\s*(?=$|[;|&\n])/,
+  /\/environ\b/,
+  /\bcompose\b[^\n;|&]*\sconfig\b/,
+  /\b(?:docker|podman)\b[^\n;|&]*\sinspect\b/,
+  /\blaunchctl\s+(?:getenv|print|export)\b/,
+  /\bos\.environ\b(?!\s*(?:\[|\.get\b))/,
+  /\b(?:process|Bun|Deno|import\.meta)\.env\b(?!\s*[.[])/,
+];
+
+type ScrubScope = { dotenv: boolean; dump: boolean; envLike: boolean };
+const NO_SCOPE: ScrubScope = { dotenv: false, dump: false, envLike: false };
 
 /** Message types that carry output of background jobs and services. */
 const JOB_MESSAGE_TYPES: Record<string, true> = {
@@ -940,7 +888,8 @@ function scopeOfCall(toolName: string, input: Record<string, unknown>): ScrubSco
   const tainted = [...taintedRefs].some((ref) => text.includes(ref));
   const dotenv = tainted || resultTouchesDotenv(toolName, input);
   const isCode = toolName === "bash" || toolName === "eval";
-  return { dotenv, envLike: dotenv || (isCode && ENV_REVEALING_RES.some((re) => re.test(text))) };
+  const dump = isCode && ENV_DUMP_RES.some((re) => re.test(text));
+  return { dotenv, dump, envLike: dotenv || dump || (isCode && ENV_REVEALING_RES.some((re) => re.test(text))) };
 }
 
 // One `KEY=value`, `KEY: value`, or quoted JSON/Python pair at any position.
@@ -950,8 +899,8 @@ const INLINE_PAIR_RE =
 // An unquoted YAML scalar can hold spaces, so it runs to the end of the line.
 const YAML_LINE_RE = /^([*\s]*(?:\d+[:|]\s?)?\s*(?:-\s+)?)([A-Za-z_][\w.-]*)(:\s+)([^"'\s{[|>&].*)$/;
 
-/** Mask secret pairs in one line of env-like output. */
-function redactPairs(line: string): { text: string; masked: number } {
+/** Mask secret pairs in one line of env-like output. In an env dump, every quoted upper-case key counts. */
+function redactPairs(line: string, dump: boolean): { text: string; masked: number } {
   const yaml = YAML_LINE_RE.exec(line);
   if (yaml && isStrongSecretKey(yaml[2]!) && !PLACEHOLDER_VALUE_RE.test(yaml[4]!.trim())) {
     learnKeyedValue(yaml[2]!, yaml[4]!.trim());
@@ -962,11 +911,14 @@ function redactPairs(line: string): { text: string; masked: number } {
   let masked = 0;
   INLINE_PAIR_RE.lastIndex = 0;
   for (let m = INLINE_PAIR_RE.exec(line); m; m = INLINE_PAIR_RE.exec(line)) {
-    const [whole, , key, , raw] = m;
+    const [whole, quote, key, , raw] = m;
     const value = stripQuotes(raw!);
     const valueStart = m.index + whole!.length - raw!.length;
     const url = URL_CREDENTIAL_RE.exec(value);
-    const secret = url !== null || (value !== "" && !PLACEHOLDER_VALUE_RE.test(value) && isStrongSecretKey(key!));
+    const secret =
+      url !== null ||
+      (value !== "" && !PLACEHOLDER_VALUE_RE.test(value) && isStrongSecretKey(key!)) ||
+      (dump && quote !== "" && /^[A-Z][A-Z0-9_]*$/.test(key!) && maskEnvValue(raw!) !== null);
     if (!secret) {
       // Step past the separator only: `Environment=API_KEY=x` nests a pair.
       INLINE_PAIR_RE.lastIndex = valueStart;
@@ -1046,11 +998,14 @@ export function scrubText(text: string, scope: ScrubScope, command = ""): { text
     text = r.text;
     masked += r.masked;
   };
-  if (scope.dotenv) apply(redactDotenvText(text));
+  if (scope.dotenv || scope.dump) {
+    apply(redactDotenvText(text));
+    apply(redactEnvStructures(text));
+  }
   if (scope.envLike) {
     const digest = DIGEST_COMMAND_RE.test(command);
     const lines = text.split("\n").map((line) => {
-      const pairs = redactPairs(line);
+      const pairs = redactPairs(line, scope.dump);
       const bare = redactBareTokens(pairs.text, digest);
       masked += pairs.masked + bare.masked;
       return bare.text;
@@ -1062,7 +1017,7 @@ export function scrubText(text: string, scope: ScrubScope, command = ""): { text
 }
 
 // Password managers and token printers. The hook cannot know these values
-// beforehand, so the user decides, wherever the command appears in the call.
+// beforehand, so the whole output of such a call is hidden.
 const SECRET_PRINTER_RES: RegExp[] = [
   /\bbw\b[^\n;|&]*?(?:\bget\b["',\s]+(?:item|username|password|uri|totp|notes|exposed|attachment)\b|\blist\b["',\s]+items\b|\bexport\b)/,
   /\bop\s+(?:read|item\s+get)\b/,
@@ -1074,13 +1029,33 @@ const SECRET_PRINTER_RES: RegExp[] = [
   /\baz\s+(?:account\s+get-access-token|keyvault\s+secret\s+show)\b/,
 ];
 
-/** The matched secret-printing command text, or null. */
-function secretPrinterIn(text: string): string | null {
-  for (const re of SECRET_PRINTER_RES) {
-    const m = re.exec(text);
-    if (m) return m[0];
+// `printenv NAME` prints the value without its key.
+const PRINTENV_NAME_RE = /(?:^|[\s;|&("'`/])printenv[ \t]+(?:-0[ \t]+)?[A-Za-z_]/;
+// Ways to print a part of a value, or a value without its key.
+const CUTS_VALUE_RE =
+  /\bcut\b[^\n;|&]*\s-(?:[cb]|f[ \t]*(?!1(?![\d,-]))\d)|\b(?:head|tail)\b[^\n;|&]*\s-c|\b(?:fold|rev|xxd|od|hexdump|substr)\b|\bawk\b[^\n]*\$(?:[2-9]|NF)|=\/\/|\[\s*-?\d*:-?\d*\s*\]/;
+const SECRET_VAR_SLICE_RE = /\$\{\w*(?:KEY|SECRET|TOKEN|PASS|PASSWORD|BEARER|CREDENTIAL)\w*:\s*-?\d/i;
+
+/** True if no part of the call's output may reach the model. */
+function hidesOutput(toolName: string, input: Record<string, unknown>): boolean {
+  const text = callText(toolName, input);
+  if ([...hiddenRefs].some((ref) => text.includes(ref))) return true;
+  if (toolName !== "bash" && toolName !== "eval") return false;
+  if (SECRET_PRINTER_RES.some((re) => re.test(text)) || PRINTENV_NAME_RE.test(text) || SECRET_VAR_SLICE_RE.test(text)) {
+    return true;
   }
-  return null;
+  return (
+    CUTS_VALUE_RE.test(text) &&
+    secretFileMentions(text).some((t) => isDotenvPath(t) || matchPattern(t, COMPILED_SECRET_VALUE_FILES) !== null)
+  );
+}
+
+/** Replacement for a hidden output. Remembers its spill file or job, so reading it stays hidden. */
+function hideOutput(text: string): string {
+  const refs = [...text.matchAll(TAINT_REF_RE)].map((m) => m[1] ?? `proc://${m[2]}`);
+  for (const ref of refs) hiddenRefs.add(ref);
+  const lines = text.trimEnd() === "" ? 0 : text.trimEnd().split("\n").length;
+  return `guardrails: the call ran, and its output (${lines} lines) is hidden because it can print a secret value.${refs.length ? ` Job or spill: ${refs.join(", ")}.` : ""}`;
 }
 
 const MASK_WRITEBACK_REASON = (toolName: string): string =>
@@ -1118,6 +1093,101 @@ function existsWithoutManagedHeader(path: string): boolean {
     return false;
   }
 }
+
+// ─── Obsidian vault write guard ──────────────────────────────────────────────
+// Vault pages change only through `vault://`. A write to the vault folder by
+// its filesystem path is denied. The folders come from Obsidian's own registry
+// (macOS location), so no vault name or path is hardcoded here. Read once at
+// extension load. Dot-directories (`.obsidian`, `.git`) hold no pages.
+//
+// KNOWN BYPASSES (a guardrail, not a sandbox): a path built from variables,
+// `find -delete`, `xargs rm`, git commands that rewrite the working tree.
+const OBSIDIAN_REGISTRY = "~/Library/Application Support/obsidian/obsidian.json";
+
+function registeredVaultRoots(): string[] {
+  try {
+    const { vaults } = JSON.parse(readFileSync(expandHome(OBSIDIAN_REGISTRY), "utf8")) as {
+      vaults?: Record<string, { path: string }>;
+    };
+    return Object.values(vaults ?? {}).map((v) => canonicalPath(v.path));
+  } catch {
+    return []; // Obsidian is not installed on this host.
+  }
+}
+
+/** Resolve symlinks of the nearest existing ancestor, so a new file still classifies. */
+function canonicalNewPath(path: string): string {
+  let base = path;
+  while (!existsSync(base) && dirname(base) !== base) base = dirname(base);
+  return canonicalPath(base) + path.slice(base.length);
+}
+
+function isVaultPage(path: string, cwd: string, roots: string[]): boolean {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return false;
+  const abs = canonicalNewPath(resolve(cwd, expandHome(path.replace(/^\$(?:HOME|\{HOME\})(?=\/)/, "~")))).toLowerCase();
+  return roots.some((root) => {
+    const prefix = root.toLowerCase();
+    return abs === prefix || (abs.startsWith(`${prefix}/`) && abs[prefix.length + 1] !== ".");
+  });
+}
+
+const WRITES_EVERY_ARG_RE = /^(?:rm|rmdir|unlink|mv|touch|mkdir|tee|truncate|sponge|sd)$/;
+const WRITES_LAST_ARG_RE = /^(?:cp|ln|rsync|install)$/;
+const CODE_WRITE_RE =
+  /\bwrite_(?:text|bytes)\(|\b(?:write|append)File(?:Sync)?\(|\bBun\.write\(|(?<![.\w])write\(|\bopen\(.*,\s*(?:mode\s*=\s*)?["'](?:[wax]|r\+)|\bos\.(?:remove|rename|replace|unlink)\(|\.unlink(?:Sync)?\(|\bshutil\.(?:move|copy\w*|rmtree)\(/;
+
+/** Paths that one shell segment writes to. */
+function shellWriteTargets(segment: string): string[] {
+  const targets: string[] = [];
+  const words: string[] = [];
+  const tokens = tokenize(segment);
+  for (let i = 0; i < tokens.length; i++) {
+    const redirect = /^\d*>>?(.*)$/s.exec(tokens[i]!);
+    if (!redirect) words.push(tokens[i]!);
+    else if (redirect[1]) targets.push(redirect[1]);
+    else if (i + 1 < tokens.length) targets.push(tokens[++i]!);
+  }
+  while (words.length > 0 && /^(?:sudo|command|\w+=.*)$/s.test(words[0]!)) words.shift();
+  const name = (words.shift() ?? "").split("/").pop()!;
+  const args = words.filter((w) => !w.startsWith("-"));
+  if (WRITES_EVERY_ARG_RE.test(name)) targets.push(...args);
+  else if (WRITES_LAST_ARG_RE.test(name)) targets.push(...args.slice(-1));
+  else if (/^(?:sed|perl)$/.test(name) && words.some((w) => /^-(?:\w*i|-in-place)/.test(w))) targets.push(...args);
+  else if (name === "dd") targets.push(...args.filter((w) => w.startsWith("of=")).map((w) => w.slice(3)));
+  return targets;
+}
+
+/** True if a call writes to a vault page by its filesystem path. */
+export function writesVaultDirectly(
+  toolName: string,
+  input: Record<string, unknown>,
+  cwd: string,
+  roots: string[],
+): boolean {
+  if (roots.length === 0) return false;
+  const hits = (paths: string[], base = cwd) => paths.some((p) => isVaultPage(p, base, roots));
+  if (toolName === "write") return hits([String(input.path ?? "")]);
+  if (toolName === "edit") {
+    const patch = String(input.input ?? "");
+    const moves = [...patch.matchAll(/^MV\s+"?(.+?)"?\s*$/gm)].map((m) => m[1]!);
+    return hits([...(input.path ? [String(input.path)] : []), ...editHeaderPaths(patch), ...moves]);
+  }
+  if (toolName !== "bash" && toolName !== "eval") return false;
+  const text = callText(toolName, input);
+  if (toolName === "bash") {
+    const bases = [cwd, ...[...text.matchAll(CD_TARGET_RE)].map((m) => resolve(cwd, expandHome((m[1] ?? m[2] ?? m[3])!)))];
+    const targets = splitTopLevelSegments(text).flatMap(shellWriteTargets);
+    if (bases.some((base) => hits(targets, base))) return true;
+  }
+  const home = homedir();
+  const namesVault = roots.some(
+    (root) => text.includes(root) || (root.startsWith(`${home}/`) && text.includes(`~${root.slice(home.length)}`)),
+  );
+  return namesVault && CODE_WRITE_RE.test(text);
+}
+
+const VAULT_WRITE_REASON =
+  "guardrails: direct writes to vault pages are forbidden. Use the `vault://_/<folder>/<page>.md` URI with `write` or `edit`. An edit header reads `[vault://_/<folder>/<page>.md#TAG]`, with the tag from your last `vault://` read. Read `vault://_/schema.md` before the first write.";
 
 // ─── ansible-vault: forbidden outright ────────────────────────────────────
 // The agent never runs ansible-vault. A command that only mentions the name
@@ -1168,6 +1238,8 @@ const ANSIBLE_VAULT_REASON =
 // ─── Hook factory ─────────────────────────────────────────────────────────────
 
 export default function guardrails(pi: ExtensionAPI): void {
+  learnProcessEnv();
+  const vaultRoots = registeredVaultRoots();
   pi.on("tool_call", async (event, ctx) => {
     const { toolName, input } = event;
 
@@ -1259,16 +1331,8 @@ export default function guardrails(pi: ExtensionAPI): void {
     // Load before the call runs: the command may delete or rewrite the file.
     loadSecretsForCall(text, ctx.cwd);
 
-    if (toolName === "bash" || toolName === "eval") {
-      const printer = secretPrinterIn(text);
-      if (printer) {
-        const denial = await confirmAccess(
-          `Run '${printer}'?`,
-          `This call reads a secret from a password store. If you approve, the agent may see the value:\n\n  ${text}`,
-          printer,
-        );
-        if (denial) return denial;
-      }
+    if (writesVaultDirectly(toolName, input, ctx.cwd, vaultRoots)) {
+      return { block: true, reason: VAULT_WRITE_REASON };
     }
 
     if (runsAnsibleVault(toolName, input)) {
@@ -1356,25 +1420,6 @@ export default function guardrails(pi: ExtensionAPI): void {
         if (denial) return denial;
       }
 
-      const approvalRequiredFor = blockedCommandIn(command);
-      if (approvalRequiredFor) {
-        const denial = await confirmAccess(
-          `Run ${approvalRequiredFor}?`,
-          `The command may expose environment variables:\n\n  ${command}`,
-          approvalRequiredFor,
-        );
-        if (denial) return denial;
-      }
-
-      if (pythonEnvAccessIn(command)) {
-        const denial = await confirmAccess(
-          "Allow Python environment-variable access?",
-          `The command appears to read process environment variables from Python:\n\n  ${command}`,
-          "python env access",
-        );
-        if (denial) return denial;
-      }
-
       if (secretFileMentions(command).some((t) => isDotenvPath(t)) && inputContainsMaskRun(input)) {
         return { block: true, reason: MASK_WRITEBACK_REASON(toolName) };
       }
@@ -1388,6 +1433,10 @@ export default function guardrails(pi: ExtensionAPI): void {
     const text = callText(toolName, input);
     // Load again: the call may have created or changed a secret file.
     loadSecretsForCall(text, ctx.cwd);
+    if (hidesOutput(toolName, input)) {
+      const output = event.content.map((chunk) => (chunk.type === "text" ? chunk.text : "")).join("\n");
+      return { content: [{ type: "text" as const, text: hideOutput(output) }] };
+    }
     const scope = scopeOfCall(toolName, input);
 
     let masked = 0;
@@ -1409,7 +1458,7 @@ export default function guardrails(pi: ExtensionAPI): void {
     if (event.parentToolCallId === undefined) {
       content.push({
         type: "text",
-        text: `guardrails: masked ${masked} secret value(s) with *****. Every key you see exists and is set; only the secret part of the value is hidden. Ask the user for a value you need, and never write ***** into a file.`,
+        text: `guardrails: masked ${masked} value(s) with *****. Every key you see exists and is set; the value is hidden. Ask the user for a value you need, and never write ***** into a file.`,
       });
     }
     return { content };
@@ -1424,26 +1473,35 @@ export default function guardrails(pi: ExtensionAPI): void {
       masked += result.masked;
       return result.text;
     };
+    const hide = (output: string) => {
+      masked++;
+      return hideOutput(output);
+    };
     const messages = event.messages.map((message) => {
       if (message.role === "bashExecution") {
-        const scope = scopeOfCall("bash", { command: message.command });
-        return { ...message, output: scrub(message.output, scope, message.command) };
+        const input = { command: message.command };
+        if (hidesOutput("bash", input)) return { ...message, output: hide(message.output) };
+        return { ...message, output: scrub(message.output, scopeOfCall("bash", input), message.command) };
       }
       if (message.role === "pythonExecution") {
-        const scope = scopeOfCall("eval", { code: message.code });
-        return { ...message, output: scrub(message.output, scope, message.code) };
+        const input = { code: message.code };
+        if (hidesOutput("eval", input)) return { ...message, output: hide(message.output) };
+        return { ...message, output: scrub(message.output, scopeOfCall("eval", input), message.code) };
       }
       if (message.role === "fileMention") {
         const files = message.files.map((file) => {
           const dotenv = isDotenvPath(file.path);
-          return { ...file, content: scrub(file.content, { dotenv, envLike: dotenv }, "") };
+          return { ...file, content: scrub(file.content, { dotenv, dump: false, envLike: dotenv }, "") };
         });
         return { ...message, files };
       }
       if (message.role === "custom") {
         // A job notice names its command, so the text itself sets the scope.
-        const scrubCustom = (text: string) =>
-          scrub(text, JOB_MESSAGE_TYPES[message.customType] ? scopeOfCall("bash", { command: text }) : NO_SCOPE, text);
+        const isJob = JOB_MESSAGE_TYPES[message.customType];
+        const scrubCustom = (text: string) => {
+          if (isJob && hidesOutput("bash", { command: text })) return hide(text);
+          return scrub(text, isJob ? scopeOfCall("bash", { command: text }) : NO_SCOPE, text);
+        };
         if (typeof message.content === "string") return { ...message, content: scrubCustom(message.content) };
         const content = message.content.map((chunk) =>
           chunk.type === "text" ? { ...chunk, text: scrubCustom(chunk.text) } : chunk,
