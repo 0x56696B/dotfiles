@@ -9,9 +9,9 @@ description: Use when the user asks to sync the vault with ADO, reconcile the bo
 - The user asks for a periodic reconciliation pass.
 
 ## Inputs
-- Task pages under `vault://wiki/tasks/`.
-- Project pages under `vault://wiki/projects/` (`ado_project`, `ado_states`).
-- The task template at `vault://wiki/templates/task.md`, for full frontmatter on pulled tasks.
+- Task pages under `vault://_/tasks/`.
+- Project pages under `vault://_/projects/` (`ado_project`, `ado_states`).
+- The task template at `vault://_/templates/task.md`, for full frontmatter on pulled tasks.
 - ADO read routes: `xd://mcp__azure_devops_wit_query`, `xd://mcp__azure_devops_wit_backlog`, `xd://mcp__azure_devops_work`, `xd://mcp__azure_devops_search_workitem`, `xd://mcp__azure_devops_wit_work_item`, `xd://mcp__azure_devops_repo_pull_request`.
 - ADO write route: `xd://mcp__azure_devops_wit_work_item_write`.
 
@@ -26,16 +26,16 @@ description: Use when the user asks to sync the vault with ADO, reconcile the bo
    - If the pull request merged, use the Gate below. Then set `status: done` and `completed` to today's date. Move the ADO item to its mapped done state. Append the log entry for the close.
    - If the pull request is open or abandoned, leave `status: review`.
 4. Pull new assigned items. Query ADO with `xd://mcp__azure_devops_wit_query` or `xd://mcp__azure_devops_search_workitem` for items that name the user. Keep the items with no matching `ado_id` in any vault task.
-   - For each new item, create a task page at `vault://wiki/tasks/<slug>.md` from `vault://wiki/templates/task.md`.
+   - For each new item, create a task page at `vault://_/tasks/<slug>.md` from `vault://_/templates/task.md`.
    - Set `created` to today's date, `priority: p3`, and `status: inbox`. Set the item's `ado_id`, `ado_state`, and `project` (a wikilink to the matching project). Leave every other field null.
    - Add the line "Origin: pulled from ADO on YYYY-MM-DD." under `## Notes`.
-   - Add an entry for the new task page to `vault://wiki/index.md`, under the Tasks heading.
+   - Add an entry for the new task page to `vault://_/index.md`, under the Tasks heading.
 5. Triage inbox tasks. List every task with `status: inbox`. Show the list to the user.
    - Ask which tasks to promote to `status: todo`, and the `priority` for each.
    - Never promote a task without the user's answer.
 6. Flag drift in two cases: a push in step 2 fails, or the ADO state differs from the state the vault expects. Do not change the vault frontmatter. Append a `## Drift` section to the task body with the vault status, the ADO state, and the date detected.
 7. Report a summary to the user: counts pushed, pulled, closed, promoted, and flagged as drift. Link every touched task page.
-8. Append the log entry (see `## Log`) to `vault://wiki/log.md`.
+8. Append the log entry (see `## Log`) to `vault://_/log.md`.
 
 ## Gates
 - A push moves an ADO item to a review or done state. Show the task and the new ADO state. Wait for approval.
@@ -45,14 +45,14 @@ description: Use when the user asks to sync the vault with ADO, reconcile the bo
 ## Writes
 | Page/file | Fields changed |
 |---|---|
-| `vault://wiki/projects/<slug>.md` | `ado_states` (recorded on first sync) |
-| `vault://wiki/tasks/<slug>.md` (existing, push) | `sprint`, `due` (copied from ADO) |
-| `vault://wiki/tasks/<slug>.md` (existing, close) | `status: done`, `completed` |
-| `vault://wiki/tasks/<slug>.md` (new, pulled) | new page: `type`, `created`, `priority`, `status: inbox`, `ado_id`, `ado_state`, `project`, nulls for the rest, body line under `## Notes` |
-| `vault://wiki/tasks/<slug>.md` (triage) | `status` (inbox→todo), `priority` |
-| `vault://wiki/tasks/<slug>.md` (existing, drift) | body `## Drift` section appended |
-| `vault://wiki/index.md` | new entry for each pulled task page, under the Tasks heading |
-| `vault://wiki/log.md` | appended entry |
+| `vault://_/projects/<slug>.md` | `ado_states` (recorded on first sync) |
+| `vault://_/tasks/<slug>.md` (existing, push) | `sprint`, `due` (copied from ADO) |
+| `vault://_/tasks/<slug>.md` (existing, close) | `status: done`, `completed` |
+| `vault://_/tasks/<slug>.md` (new, pulled) | new page: `type`, `created`, `priority`, `status: inbox`, `ado_id`, `ado_state`, `project`, nulls for the rest, body line under `## Notes` |
+| `vault://_/tasks/<slug>.md` (triage) | `status` (inbox→todo), `priority` |
+| `vault://_/tasks/<slug>.md` (existing, drift) | body `## Drift` section appended |
+| `vault://_/index.md` | new entry for each pulled task page, under the Tasks heading |
+| `vault://_/log.md` | appended entry |
 
 ## Log
 ```

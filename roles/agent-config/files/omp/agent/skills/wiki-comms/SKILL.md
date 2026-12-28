@@ -10,25 +10,25 @@ description: Use when the user asks to check Slack, catch up on a channel or thr
 - The user asks for a "ClearRoute daily" or a manager update for Teams.
 
 ## Inputs
-- Org pages under `vault://wiki/orgs/` (`slack_channels` field).
+- Org pages under `vault://_/orgs/` (`slack_channels` field).
 - Slack read routes: `xd://mcp__slack_channels_me`, `xd://mcp__slack_channels_list`, `xd://mcp__slack_conversations_history`, `xd://mcp__slack_conversations_replies`, `xd://mcp__slack_conversations_search_messages`, `xd://mcp__slack_conversations_unreads`, `xd://mcp__slack_users_search`.
 - Slack write route (gated): `xd://mcp__slack_conversations_add_message`.
 
 ## Steps
-1. Find the right channel. Read the org page under `vault://wiki/orgs/` (per `vault://wiki/schema.md`) and take its `slack_channels` list. Cross-check against `xd://mcp__slack_channels_me` for channels the agent can reach.
+1. Find the right channel. Read the org page under `vault://_/orgs/` (per `vault://_/schema.md`) and take its `slack_channels` list. Cross-check against `xd://mcp__slack_channels_me` for channels the agent can reach.
 2. Read for context. Use `xd://mcp__slack_conversations_history` for channel activity, `xd://mcp__slack_conversations_replies` for one thread, and `xd://mcp__slack_conversations_search_messages` for a keyword or person search. Use `xd://mcp__slack_conversations_unreads` to catch up on everything unread.
-3. Resolve people. Use `xd://mcp__slack_users_search` to match a Slack user to a page under `vault://wiki/people/`. Create or update the person page with the resolved `slack_id`.
+3. Resolve people. Use `xd://mcp__slack_users_search` to match a Slack user to a page under `vault://_/people/`. Create or update the person page with the resolved `slack_id`.
 4. Write the draft message and name the target channel or thread. Do not call `xd://mcp__slack_conversations_add_message` before the Gate below passes.
 5. GATE. Show the exact draft text and the target channel or thread. Wait for explicit approval.
 6. After approval, send the approved text, unedited, with `xd://mcp__slack_conversations_add_message`.
-7. File a thread with lasting value: a decision, an announcement, or a spec discussion. Create a source page at `vault://wiki/sources/YYYY-MM-DD-<slug>.md`. Set `type: source`, `origin: slack`, and the thread `url` if one exists. Write a short summary. Link the page from the related project or decision page. Add an entry for the source page to `vault://wiki/index.md`, under the Sources heading.
-8. Append the log entry (see `## Log`) to `vault://wiki/log.md`.
+7. File a thread with lasting value: a decision, an announcement, or a spec discussion. Create a source page at `vault://_/sources/YYYY-MM-DD-<slug>.md`. Set `type: source`, `origin: slack`, and the thread `url` if one exists. Write a short summary. Link the page from the related project or decision page. Add an entry for the source page to `vault://_/index.md`, under the Sources heading.
+8. Append the log entry (see `## Log`) to `vault://_/log.md`.
 
 ## Alternative flow: ClearRoute daily update
 Trigger: the user says the message is for the "ClearRoute daily," a manager
 update, or a Teams status message, not a Slack channel post.
 
-1. Pull the day's finished work from `vault://wiki/log.md` (the named day's
+1. Pull the day's finished work from `vault://_/log.md` (the named day's
    entries) plus any PR or ADO ticket numbers those entries name.
 2. Draft to the user's confirmed style (set 2026-08-25):
    - Cap the whole message at two sentences.
@@ -50,10 +50,10 @@ update, or a Teams status message, not a Slack channel post.
 ## Writes
 | Page/file | Fields changed |
 |---|---|
-| `vault://wiki/people/<first-last>.md` | `slack_id` (new or updated) |
-| `vault://wiki/sources/YYYY-MM-DD-<slug>.md` | new page: `type: source`, `date`, `origin: slack`, `url`, `projects` |
-| `vault://wiki/index.md` | new entry for the source page, under the Sources heading |
-| `vault://wiki/log.md` | appended entry |
+| `vault://_/people/<first-last>.md` | `slack_id` (new or updated) |
+| `vault://_/sources/YYYY-MM-DD-<slug>.md` | new page: `type: source`, `date`, `origin: slack`, `url`, `projects` |
+| `vault://_/index.md` | new entry for the source page, under the Sources heading |
+| `vault://_/log.md` | appended entry |
 
 ## Log
 ```

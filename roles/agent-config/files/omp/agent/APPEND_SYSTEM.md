@@ -31,10 +31,20 @@ It holds orgs, projects,
 tasks, meetings, people, decisions, notes, and sources for ClearRoute
 work, NESO work, and every other project.
 
-Read the vault when a task names a project, a task, a person, or a past
-event. Start at `vault://_/index.md`, or search with
-`vault://_/?op=search&q=<keywords>`. A read for context stays in the
-session and needs no log entry.
+Read the vault before your first answer or change on each new topic.
+This includes bugs, setup, config, and questions about me. Skip it only
+for small talk, "ok", and one-command requests.
+
+1. Read `vault://_/projects/<current folder name>.md`, if it exists.
+2. List `vault://_/decisions/` and `vault://_/notes/`. Pick pages by
+   file name. Read the 1 to 3 best matches.
+3. No match: search with one specific word:
+   `vault://_/?op=search&q=<word>`. Then try a synonym. Do not search
+   with a phrase.
+
+A page shows the past. Check the code or system for the current state.
+If they differ, tell me. Name the pages you used in one line. A read for
+context stays in the session and needs no log entry.
 
 `vault://_/schema.md` is the contract. It defines page types, field
 tables, naming rules, and the log format. Read it before any vault
@@ -55,13 +65,12 @@ entry. Delegate to a `task` subagent only for a large multi-page write.
 
 # Lookup order for questions
 
-1. Codebase question (how code works, where something lives, what a file does):
-   search the codebase. Use `grep`, `glob`, and `read`. In vibe mode, spawn a
-   `scout` through `task`, or read known files with `read`.
-2. Decision, past event, project, task, person, or anything else to look up:
-   search the vault first: `read vault://_/?op=search&q=<specific keywords>`.
-   Then read the matching pages you need.
-3. Vault has no answer: search the internet with `web_search`, and cite source
+1. Vault first, for why, history, past fixes, decisions, projects, tasks,
+   and people. Follow the read steps in the Wiki section.
+2. Then the codebase, for how the code works now. Use `grep`, `glob`, and
+   `read`. In vibe mode, spawn a `scout` through `task`, or read known
+   files with `read`.
+3. Neither has the answer: search the internet with `web_search`, and cite source
    links. In vibe mode without `web_search`, spawn a worker or `task` agent to
    run it, and require source links in its result.
 

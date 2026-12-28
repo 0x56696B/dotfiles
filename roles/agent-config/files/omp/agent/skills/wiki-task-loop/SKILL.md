@@ -10,13 +10,13 @@ description: Use when the user asks to work a task, pick up the next task, conti
 
 ## Inputs
 - Optional: a task slug, title, or ADO id named by the user.
-- Task pages under `vault://wiki/tasks/`.
-- Project pages under `vault://wiki/projects/` (`repo_path`, `ado_repo`, `default_branch`, `ado_states`).
+- Task pages under `vault://_/tasks/`.
+- Project pages under `vault://_/projects/` (`repo_path`, `ado_repo`, `default_branch`, `ado_states`).
 - ADO routes: `xd://mcp__azure_devops_wit_work_item`, `xd://mcp__azure_devops_wit_work_item_write`, `xd://mcp__azure_devops_work`, `xd://mcp__azure_devops_wit_query`, `xd://mcp__azure_devops_repo_pull_request_write`.
 - A local checkout of the target repo, and `git` in a shell for branching, committing, and pushing.
 
 ## Steps
-1. Select the task. If the user names one, open it at `vault://wiki/tasks/<slug>.md`. Else list `vault://wiki/tasks/` and keep pages with `status: todo`. Pick the highest priority page (p1, then p2, then p3). Break ties with the oldest `created` date. Report and stop if no todo task exists.
+1. Select the task. If the user names one, open it at `vault://_/tasks/<slug>.md`. Else list `vault://_/tasks/` and keep pages with `status: todo`. Pick the highest priority page (p1, then p2, then p3). Break ties with the oldest `created` date. Report and stop if no todo task exists.
 2. Edit the task frontmatter: set `status: doing`. Change no other field yet.
 3. Ensure the ADO work item exists. Read `ado_id` on the task.
    - If `ado_id` is null: read the linked project page for `ado_project`, then create the item with `xd://mcp__azure_devops_wit_work_item_write`. Write the returned id into `ado_id` and the returned state into `ado_state`.
@@ -25,13 +25,13 @@ description: Use when the user asks to work a task, pick up the next task, conti
 5. Create a branch named `task/<slug>` in the checkout, before any edit. Write `branch` and `started` to the task frontmatter now.
 6. Implement the change in the repo at `repo_path`. Debug and test the change end to end, using the repo's own build and test commands. Follow the repo's conventions, not the vault's.
 7. Commit the work and push the branch `task/<slug>` with git.
-8. Write a decision page at `vault://wiki/decisions/YYYY-MM-DD-<slug>.md` for each design or scope decision you make. Link it to the task and the project. Add an entry for the decision page to `vault://wiki/index.md`, under the Decisions heading.
+8. Write a decision page at `vault://_/decisions/YYYY-MM-DD-<slug>.md` for each design or scope decision you make. Link it to the task and the project. Add an entry for the decision page to `vault://_/index.md`, under the Decisions heading.
 9. GATE. Show the diff to the user. One approval covers three effects: the pull request, the ADO review-state move, and the `status: review` write. Wait before any of the three.
 10. After approval, open a pull request with `xd://mcp__azure_devops_repo_pull_request_write`. Set the source branch to `branch` and the target branch to the project's `default_branch`. Do not call `xd://mcp__azure_devops_repo_create_branch`; the git push already created the remote branch.
 11. Edit the task frontmatter: set `pr` to the pull request URL and `status: review`.
 12. Move the ADO work item to the project's mapped review state with `xd://mcp__azure_devops_wit_work_item_write`. Write the new value into `ado_state`.
 13. GATE. Draft a short Slack update on the task (see `skill://wiki-comms`). Show the draft to the user and wait for approval before any send.
-14. Append the log entry (see `## Log`) to `vault://wiki/log.md`.
+14. Append the log entry (see `## Log`) to `vault://_/log.md`.
 
 ### Failure handling
 A blocker stops the task: a missing decision, a broken dependency, or an environment fault. Then do this instead of steps 7 onward:
@@ -47,11 +47,11 @@ A blocker stops the task: a missing decision, a broken dependency, or an environ
 ## Writes
 | Page/file | Fields changed |
 |---|---|
-| `vault://wiki/tasks/<slug>.md` | `status` (todo→doing→review, or stays doing on a blocker), `started`, `branch`, `ado_id`, `ado_state`, `pr`, body (`## Blocker` on failure) |
-| `vault://wiki/projects/<slug>.md` | `repo_path`, `ado_repo`, `default_branch` (asked once, if null), `ado_states` (bootstrapped, if missing) |
-| `vault://wiki/decisions/YYYY-MM-DD-<slug>.md` | new page, fields per `vault://wiki/schema.md` |
-| `vault://wiki/index.md` | new entry for each decision page, under the Decisions heading |
-| `vault://wiki/log.md` | appended entry |
+| `vault://_/tasks/<slug>.md` | `status` (todo→doing→review, or stays doing on a blocker), `started`, `branch`, `ado_id`, `ado_state`, `pr`, body (`## Blocker` on failure) |
+| `vault://_/projects/<slug>.md` | `repo_path`, `ado_repo`, `default_branch` (asked once, if null), `ado_states` (bootstrapped, if missing) |
+| `vault://_/decisions/YYYY-MM-DD-<slug>.md` | new page, fields per `vault://_/schema.md` |
+| `vault://_/index.md` | new entry for each decision page, under the Decisions heading |
+| `vault://_/log.md` | appended entry |
 
 ## Log
 ```

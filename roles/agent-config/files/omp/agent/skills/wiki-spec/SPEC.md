@@ -13,7 +13,7 @@ NESO AI Platform.
 
 | # | Decision | Locked choice |
 |---|----------|----------------|
-| 1 | Vault location | `/Users/viko/personal/wiki`. Obsidian registers it as `vault://wiki/`. |
+| 1 | Vault location | The folder of the active Obsidian vault. Address it as `vault://_/`, never by name or by filesystem path. `extensions/guardrails.ts` blocks direct writes to the folder. |
 | 2 | Structure | A pure type-first database vault. Each top folder is a table. Each file is a row. Frontmatter holds the columns. |
 | 3 | Structured views | Obsidian Bases (`.base` files) only. The vault does not use Dataview. |
 | 4 | Task source of truth | The vault. The agent pushes task state to ADO. A sync workflow flags drift and never overwrites the vault silently. |
@@ -77,7 +77,7 @@ carry a `YYYY-MM-DD-` prefix. Person files use `first-last.md`.
 
 ## Page types
 
-Full field definitions live in `vault://wiki/schema.md`. This table
+Full field definitions live in `vault://_/schema.md`. This table
 lists only the key fields per type.
 
 | Type | Folder | Key fields | View file |
@@ -121,7 +121,7 @@ Org and note pages have no dedicated `.base` file. Query them through
 
 ## Tool map
 
-**Vault** (read, write, edit, grep on `vault://wiki/<path>`):
+**Vault** (read, write, edit, grep on `vault://_/<path>`):
 - File ops: `?op=outline|backlinks|links|tags|properties|tasks|base`
 - Vault ops: `?op=search&q=...`, `?op=orphans`, `?op=unresolved`,
   `?op=bases`, `?op=daily`
@@ -142,15 +142,13 @@ Org and note pages have no dedicated `.base` file. Query them through
 
 ## Setup
 
-1. Re-open `/Users/viko/personal/wiki` as a Vault in Obsidian. It then
-   resolves as `vault://wiki/`.
+1. Open the wiki folder as a Vault in Obsidian and make it the active
+   vault. It then resolves as `vault://_/`.
 2. Configure the Azure DevOps and Slack MCP servers in the project
    file `~/work/NESO/tasks/.omp/mcp.json`. They load only when the
    session cwd is that directory.
 3. Verify the setup:
-   - Read `/Users/viko/personal/wiki/schema.md` as a plain file. This
-     checks filesystem access. It needs no Obsidian registration.
-   - Read `vault://wiki/schema.md`. This checks the `vault://` route.
+   - Read `vault://_/schema.md`. This checks the `vault://` route.
      It needs Obsidian to register the vault first.
    - Read `skill://wiki-ingest`. This checks skill discovery.
    - Read one item from each MCP server, for example
