@@ -219,7 +219,7 @@ input:
   bareSlashCommands: false
   bareExitOnEmptySession: false
 marketplace:
-  autoUpdate: notify
+  autoUpdate: auto
 plan:
   defaultOnStartup: false
   autosave: true

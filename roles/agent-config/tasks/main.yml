@@ -32,6 +32,21 @@
         state: link
         force: true
 
+    # omp keeps plugins under ~/.omp, so this runs after the link exists.
+    # The repo is private: the host needs GitHub SSH access.
+    - name: "Agent Config | {{ ansible_facts['distribution'] }} | Install omp guardrails plugin"
+      when: agent_name == "omp" and ansible_facts['os_family'] == "Darwin"
+      ansible.builtin.command:
+        argv: "{{ item.argv }}"
+        creates: "{{ ansible_facts['user_dir'] }}/.omp/plugins/{{ item.creates }}"
+      loop:
+        - argv: [/opt/homebrew/bin/omp, plugin, marketplace, add, "git@github.com:0x56696B/omp-guardrails.git"]
+          creates: cache/marketplaces/omp-guardrails
+        - argv: [/opt/homebrew/bin/omp, plugin, install, guardrails@omp-guardrails]
+          creates: node_modules/omp-guardrails
+      loop_control:
+        label: "{{ item.creates }}"
+
 - name: "Agent Config | {{ ansible_facts['distribution'] }} | Remote config"
   when: ansible_connection != "local"
   tags:

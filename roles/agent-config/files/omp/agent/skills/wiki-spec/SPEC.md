@@ -13,7 +13,7 @@ NESO AI Platform.
 
 | # | Decision | Locked choice |
 |---|----------|----------------|
-| 1 | Vault location | The folder of the active Obsidian vault. Address it as `vault://_/`, never by name or by filesystem path. `extensions/guardrails.ts` blocks direct writes to the folder. |
+| 1 | Vault location | The folder of the active Obsidian vault. Address it as `vault://_/`, never by name or by filesystem path. The `omp-guardrails` plugin blocks direct writes to the folder. |
 | 2 | Structure | A pure type-first database vault. Each top folder is a table. Each file is a row. Frontmatter holds the columns. |
 | 3 | Structured views | Obsidian Bases (`.base` files) only. The vault does not use Dataview. |
 | 4 | Task source of truth | The vault. The agent pushes task state to ADO. A sync workflow flags drift and never overwrites the vault silently. |
