@@ -40,6 +40,22 @@
       loop: "{{ wireguard_client_servers }}"
       register: wireguard_client_server_keys
 
+    # A key file with extra lines would add settings, such as a root PostUp hook.
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Check the server public keys"
+      ansible.builtin.assert:
+        that: item.content | b64decode | trim is match('^[A-Za-z0-9+/]{43}=$')
+        fail_msg: "The public key file on {{ item.item }} is not one WireGuard key."
+        quiet: true
+      loop: "{{ wireguard_client_server_keys.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Check the client public key"
+      ansible.builtin.assert:
+        that: wireguard_client_public_key.content | b64decode | trim is match('^[A-Za-z0-9+/]{43}=$')
+        fail_msg: "The public key file on {{ inventory_hostname }} is not one WireGuard key."
+        quiet: true
+
     - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Register this client on the servers"
       ansible.builtin.copy:
         content: |

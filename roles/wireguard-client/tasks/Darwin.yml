@@ -13,13 +13,31 @@
   vars:
     wireguard_client_bin_dir: "{{ ansible_facts['env']['HOMEBREW_PREFIX'] }}/bin"
 
-- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Prepare the config for the WireGuard app"
+# The import file holds the private key, so it exists only during the import.
+# /etc/wireguard/<interface>.imported is the root-only copy of the last
+# confirmed import.
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Compare with the imported config"
   become: true
   become_user: root
+  ansible.builtin.copy:
+    src: "/etc/wireguard/{{ wireguard_interface }}.conf"
+    dest: "/etc/wireguard/{{ wireguard_interface }}.imported"
+    remote_src: true
+    mode: "0600"
+  check_mode: true
+  diff: false
+  register: wireguard_client_pending
+
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Import the config into the WireGuard app"
+  when: wireguard_client_pending is changed and not ansible_check_mode
+  become: true
+  become_user: root
+  vars:
+    wireguard_client_import_file: "{{ ansible_facts['env']['HOME'] }}/.config/wireguard/{{ wireguard_interface }}.conf"
   block:
     - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Create the import directory"
       ansible.builtin.file:
-        path: "{{ ansible_facts['env']['HOME'] }}/.config/wireguard"
+        path: "{{ wireguard_client_import_file | dirname }}"
         state: directory
         owner: "{{ ansible_facts['user_id'] }}"
         mode: "0700"
@@ -28,18 +46,34 @@
     - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Copy the config for import"
       ansible.builtin.copy:
         src: "/etc/wireguard/{{ wireguard_interface }}.conf"
-        dest: "{{ ansible_facts['env']['HOME'] }}/.config/wireguard/{{ wireguard_interface }}.conf"
+        dest: "{{ wireguard_client_import_file }}"
         remote_src: true
         owner: "{{ ansible_facts['user_id'] }}"
         mode: "0600"
       diff: false
-      register: wireguard_client_import
 
-- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Show how to import the tunnel"
-  ansible.builtin.debug:
-    msg: >-
-      The config changed. In the WireGuard app from the App Store, delete the old
-      {{ wireguard_interface }} tunnel if it exists, then use Import Tunnel(s) from File with
-      {{ ansible_facts['env']['HOME'] }}/.config/wireguard/{{ wireguard_interface }}.conf.
-      Connect from System Settings > VPN or the menu bar.
-  when: wireguard_client_import is changed
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Wait for the import"
+      ansible.builtin.pause:
+        prompt: >-
+          In the WireGuard app from the App Store, delete the old
+          {{ wireguard_interface }} tunnel if it exists, then use Import Tunnel(s) from File with
+          {{ wireguard_client_import_file }}.
+          Type yes after the import. The file is deleted after your answer
+      register: wireguard_client_answer
+
+    - name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Record the import"
+      ansible.builtin.copy:
+        src: "/etc/wireguard/{{ wireguard_interface }}.conf"
+        dest: "/etc/wireguard/{{ wireguard_interface }}.imported"
+        remote_src: true
+        mode: "0600"
+      diff: false
+      when: wireguard_client_answer.user_input | trim | lower == 'yes'
+
+# Outside the block above: this also removes a file that an earlier run left.
+- name: "WireGuard Client | {{ ansible_facts['distribution'] }} | Delete the import file"
+  become: true
+  become_user: root
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.config/wireguard/{{ wireguard_interface }}.conf"
+    state: absent
