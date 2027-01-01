@@ -1,0 +1,22 @@
+---
+- name: "Git WT | {{ ansible_facts['distribution'] }} | Install uv"
+  community.general.homebrew:
+    name: uv
+    state: present
+  tags:
+    - homebrew
+
+- name: "Git WT | {{ ansible_facts['distribution'] }} | Read installed uv tools"
+  ansible.builtin.command: /opt/homebrew/bin/uv tool list --show-version-specifiers
+  register: git_wt_uv_tools
+  changed_when: false
+  check_mode: false
+
+# uv lists the source ref of each tool, so a new pin reinstalls and the same pin does nothing.
+- name: "Git WT | {{ ansible_facts['distribution'] }} | Install git-wt"
+  vars:
+    git_wt_source: "git+https://github.com/0x56696B/git-wt.git@v1.0.3"
+  when: (git_wt_source ~ ']') not in git_wt_uv_tools.stdout
+  ansible.builtin.command:
+    argv: [/opt/homebrew/bin/uv, tool, install, "{{ git_wt_source }}"]
+  changed_when: true
