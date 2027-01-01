@@ -22,11 +22,3 @@
       args:
         executable: /bin/bash
         creates: "{{ ansible_facts['user_dir'] }}/.local/bin/omp"
-
-- name: "Agent Config | {{ ansible_facts['distribution'] }} | OMP auth broker and gateway services"
-  when: >-
-    agent_name == "omp" and omp_auth_services_enabled and
-    inventory_hostname in omp_auth_service_debian_hosts
-  ansible.builtin.include_tasks: ../meta/omp_debian_auth_service.yml
-  tags:
-    - omp_auth_service

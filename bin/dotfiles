@@ -19,11 +19,39 @@ DOTFILES = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 DOTFILES_LOG = os.path.join(DOTFILES, "dotfiles.log")
 VAULT_SECRET_FILE = os.path.join(DOTFILES, "vault.secret")
 
-inventory_file = os.path.join(DOTFILES, "inventory/hosts.yml")
+# Private repos with their own roles and inventory.
+PLUGINS = {
+    "personal-vps": {
+        "repo": "git@github.com:0x56696B/personal-vps.git",
+        "path": "~/projects/personal-vps",
+        "roles": ("personal-vps", "wireguard-server", "wireguard-client"),
+    },
+}
+
+# Sudo mode: `sudo bin/dotfiles ...` runs Ansible as root, but every task runs
+# as the invoking user (SUDO_USER). Only tasks with `become_user: root` keep
+# root. Root needs no password to switch users, so no become prompt is needed.
+sudo_user = os.environ.get("SUDO_USER", "") if os.geteuid() == 0 else ""
+if sudo_user == "root":
+    sudo_user = ""
+
+# In sudo mode the clones are in the home of SUDO_USER, not of root.
+PLUGIN_DIRS = {
+    name: os.path.expanduser(plugin["path"].replace("~", f"~{sudo_user}", 1))
+    for name, plugin in PLUGINS.items()
+}
 
 # Map the local platform to the OS task file name used by roles.
 OS_FAMILIES = {"darwin": "Darwin", "linux": "Debian"}
 BECOME_PATTERN = re.compile(r"^\s*(become:\s*(true|yes)\b|sudo_password:)", re.MULTILINE)
+
+
+def role_dir(role: str) -> str:
+    """Return the folder of a role, in this repo or in the clone of its plugin."""
+    for name, plugin in PLUGINS.items():
+        if role in plugin["roles"]:
+            return os.path.join(PLUGIN_DIRS[name], "roles", role)
+    return os.path.join(DOTFILES, "roles", role)
 
 
 def role_needs_become(role: str, os_family: str | None) -> bool:
@@ -32,7 +60,7 @@ def role_needs_become(role: str, os_family: str | None) -> bool:
     os_family None scans the task files of every OS (remote targets can run any OS).
     """
     other_families = set(OS_FAMILIES.values()) - {os_family} if os_family else set()
-    pattern = os.path.join(DOTFILES, "roles", role, "tasks", "**", "*.yml")
+    pattern = os.path.join(role_dir(role), "tasks", "**", "*.yml")
     for path in glob.glob(pattern, recursive=True):
         if os.path.splitext(os.path.basename(path))[0] in other_families:
             continue
@@ -44,7 +72,7 @@ def role_needs_become(role: str, os_family: str | None) -> bool:
 # Function to display usage (help) message
 def usage():
     print("Usage: {} [options]".format(sys.argv[0]))
-    print("  -i, --inventory file      Specify the Ansible inventory file. Defaults to inventory/hosts.yml.")
+    print("  -i, --inventory file      Specify the Ansible inventory file. Defaults to inventory/hosts.yml and the plugin inventories.")
     print("  -r, --roles roles         Specify comma separated roles to run, such as \"neovim,zsh\", etc.")
     print("  -m, --machines hosts      Specify a host, such as \"local_mac\". Repeat it or separate hosts with commas. Defaults to \"all\".")
     print("  -lh, --list-hosts         List Hosts. Used for rerun with targeting and because inventory is encrypted.")
@@ -55,7 +83,7 @@ def usage():
 # Parse command line arguments
 parser = argparse.ArgumentParser(description="Run Ansible playbooks with custom options.")
 
-_ = parser.add_argument("-i", "--inventory", help="Specify the Ansible inventory file.", default=inventory_file)
+_ = parser.add_argument("-i", "--inventory", help="Specify the Ansible inventory file.")
 _ = parser.add_argument("-m", "--machines", help="Specify host to target. Can be repeated or comma separated.", action="append", default=[])
 _ = parser.add_argument("-r", "--roles", help="Specify role to run. Can be repeated for multiple roles", action="append", default=[])
 _ = parser.add_argument("-lh", "--list-hosts", help="List Hosts.", action="store_true")
@@ -65,7 +93,6 @@ _ = parser.add_argument("remainder", nargs=argparse.REMAINDER)
 
 args: argparse.Namespace = parser.parse_args()
 
-inventory_file: str = args.inventory
 hosts: str = ",".join(args.machines)
 playbooks: list[str] = args.roles
 list_hosts: bool = args.list_hosts
@@ -73,16 +100,39 @@ list_roles: bool = args.list_roles
 debug_flag: bool = args.debug
 additional_flags: list[str] = [arg for arg in args.remainder if arg != '--']
 
-# Initial ansible command
-ansible_cmd = f"ansible-playbook {os.path.join(DOTFILES, 'main.yml')} -i {inventory_file}"
-ansible_env = os.environ.copy()
+# A clone or pull as root would leave root-owned files, so sudo mode skips it.
+if not sudo_user:
+    for name, plugin in PLUGINS.items():
+        if not set(playbooks) & set(plugin["roles"]):
+            continue
+        path = PLUGIN_DIRS[name]
+        if not os.path.isdir(path):
+            _ = subprocess.run(["git", "clone", plugin["repo"], path], check=True)
+        elif subprocess.run(["git", "-C", path, "pull", "--ff-only"]).returncode != 0:
+            print(f"Using your local copy of {name} as it is.")
 
-# Sudo mode: `sudo bin/dotfiles ...` runs Ansible as root, but every task runs
-# as the invoking user (SUDO_USER). Only tasks with `become_user: root` keep
-# root. Root needs no password to switch users, so no become prompt is needed.
-sudo_user = os.environ.get("SUDO_USER", "") if os.geteuid() == 0 else ""
-if sudo_user == "root":
-    sudo_user = ""
+cloned_plugins = [path for path in PLUGIN_DIRS.values() if os.path.isdir(path)]
+inventory_dirs = [os.path.join(root, "inventory") for root in (DOTFILES, *cloned_plugins)]
+inventories = [args.inventory] if args.inventory else [
+    path for path in (os.path.join(folder, "hosts.yml") for folder in inventory_dirs) if os.path.isfile(path)
+]
+inventory_args = [arg for path in inventories for arg in ("-i", path)]
+
+
+def host_var(host: str, key: str) -> str:
+    """Return a value from the first host_vars file of the host, or "" without one."""
+    for folder in inventory_dirs:
+        path = os.path.join(folder, f"host_vars/{host}.yml")
+        if os.path.isfile(path):
+            return get_value_from_encrypted_file(path, key, VAULT_SECRET_FILE, vault_file_present)
+    return ""
+
+
+# Initial ansible command
+ansible_cmd = f"ansible-playbook {os.path.join(DOTFILES, 'main.yml')} {' '.join(inventory_args)}"
+ansible_env = os.environ.copy()
+if cloned_plugins:
+    ansible_env["ANSIBLE_ROLES_PATH"] = os.pathsep.join(os.path.join(path, "roles") for path in cloned_plugins)
 
 vault_file_present = os.path.isfile(VAULT_SECRET_FILE)
 
@@ -92,9 +142,7 @@ if sudo_user:
         print("Sudo mode needs explicit local hosts, for example: sudo bin/dotfiles -m local_mac ...")
         sys.exit(2)
     for host in hosts.split(","):
-        connection = get_value_from_encrypted_file(
-            os.path.join(DOTFILES, f"inventory/host_vars/{host}.yml"), "ansible_connection", VAULT_SECRET_FILE, vault_file_present
-        ).strip("'\"")
+        connection = host_var(host, "ansible_connection").strip("'\"")
         if connection != "local":
             print(f"Sudo mode supports only hosts with ansible_connection: local. '{host}' is not local.")
             sys.exit(2)
@@ -114,6 +162,9 @@ else:
 if list_roles:
     ansible_cmd += " --list-roles"
     _ = os.system("ls -1 roles")
+    for name, plugin in PLUGINS.items():
+        for role in plugin["roles"]:
+            print(f"{role} (plugin: {name})")
     sys.exit(0)
 
 # List hosts in inventory file (useful, because they are encrypted)
@@ -130,14 +181,9 @@ if shutil.which("ansible") is None:
 def resolve_hosts(pattern: str) -> list[str]:
     """Return the host names that an Ansible host pattern matches."""
     result = subprocess.run(
-        ["ansible", pattern, "-i", inventory_file, "--list-hosts"], capture_output=True, text=True
+        ["ansible", pattern, *inventory_args, "--list-hosts"], capture_output=True, text=True
     )
     return re.findall(r"^    (\S+)$", result.stdout, re.MULTILINE)
-
-
-def host_var(host: str, key: str) -> str:
-    path = os.path.join(DOTFILES, f"inventory/host_vars/{host}.yml")
-    return get_value_from_encrypted_file(path, key, VAULT_SECRET_FILE, vault_file_present)
 
 
 def host_needs_prompt(host: str, roles: list[str]) -> bool:

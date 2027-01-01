@@ -66,3 +66,19 @@ roles/<name>/
 ## Submodules
 
 `.gitmodules` → `zsh-syntax-highlighting`, `zsh-autosuggestions`, `tpm`. Clone `--recursive` or run `git submodule update --init`. zsh + tmux roles depend on paths.
+
+## Plugin roles
+
+Roles and inventory from a private repo, listed in `PLUGINS` in `bin/dotfiles`. Today: `personal-vps` (clone at `~/projects/personal-vps`) with the roles `personal-vps`, `wireguard-server`, `wireguard-client`.
+
+```bash
+bin/dotfiles -lr                                             # plugin roles show as "<role> (plugin: personal-vps)"
+bin/dotfiles -m hermes_server -r personal-vps                # set up the server
+bin/dotfiles -m hermes_server -r wireguard-server            # WireGuard server
+bin/dotfiles -m hermes_server,local_mac -r wireguard-client  # WireGuard client
+```
+
+- `-r <plugin role>` clones the repo if missing, else runs `git pull --ff-only`. A failed pull keeps the local copy. Sudo mode does neither.
+- A cloned plugin adds its `inventory/hosts.yml` (after the dotfiles one, not with `-i`) and its `roles/` (`ANSIBLE_ROLES_PATH`).
+- A run without `-r` does not run plugin roles.
+- Add a plugin: give the repo `roles/` and `inventory/`, then add an entry with `repo`, `path` and `roles` to `PLUGINS`.
